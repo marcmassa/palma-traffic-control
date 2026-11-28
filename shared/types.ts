@@ -4,7 +4,16 @@ export type ControlMode = 'manual' | 'adaptive' | 'green-wave';
 
 export type GreenWaveCorridorId = 'maritim-llevant' | 'avingudes-ring' | 'arago-manacor';
 
-export type TrafficScenarioId = 'morning-peak' | 'cruise-port' | 'rain-incident' | 'night-flow';
+export type TrafficScenarioId =
+  | 'morning-peak'
+  | 'cruise-port'
+  | 'rain-incident'
+  | 'weekend-beaches'
+  | 'night-flow';
+
+export type MapScope = 'palma' | 'mallorca';
+
+export type NodeKind = 'urban-signal' | 'island-gateway';
 
 export interface LatLng {
   lat: number;
@@ -29,6 +38,8 @@ export interface IntersectionNode {
   name: string;
   district: string;
   description: string;
+  kind: NodeKind;
+  highwayCode?: string;
   lat: number;
   lng: number;
   isBottleneck: boolean;
@@ -43,9 +54,20 @@ export interface IntersectionNode {
   phases: TrafficPhase[];
 }
 
+/** Speed category reported by Google Routes API (TRAFFIC_ON_POLYLINE). */
+export type LiveSpeed = 'NORMAL' | 'SLOW' | 'TRAFFIC_JAM';
+
+/** A stretch of a corridor's real road geometry with a homogeneous live speed. */
+export interface LiveTrafficSpan {
+  speed: LiveSpeed;
+  path: LatLng[];
+}
+
 export interface CorridorSegment {
   id: string;
   name: string;
+  highwayCode?: string;
+  scope: 'urban' | 'island';
   fromId: string;
   toId: string;
   fromPhaseIndex: number;
@@ -57,6 +79,32 @@ export interface CorridorSegment {
   travelTimeSec: number;
   freeFlowTimeSec: number;
   googleDelayFactor?: number;
+  /** Real road geometry is in `path` once Google has snapped it. */
+  snappedToRoad?: boolean;
+  /** Live speed stretches along the real road (Google Routes API). */
+  liveSpans?: LiveTrafficSpan[];
+  liveDurationSec?: number;
+  staticDurationSec?: number;
+  liveDistanceMeters?: number;
+}
+
+export interface DynamicMessagePanel {
+  id: string;
+  code: string;
+  name: string;
+  locationName: string;
+  lat: number;
+  lng: number;
+  sourceNodeId: string;
+  primarySegmentId: string;
+  primaryLabel: string;
+  alternativeSegmentId: string;
+  alternativeLabel: string;
+  diversionPct: number;
+  maxDiversionPct: number;
+  recommendedDiversionPct: number;
+  autoBalance: boolean;
+  activeMessage: string;
 }
 
 export interface KpiPoint {
@@ -72,6 +120,7 @@ export interface NetworkKPIs {
   throughputVehPerHour: number;
   activeBottlenecks: number;
   totalQueuedVehicles: number;
+  divertedVehiclesPerHour: number;
   estimatedCo2SavedKgPerHour: number;
   history: KpiPoint[];
 }
@@ -94,8 +143,13 @@ export interface SimulationState {
   scenario: TrafficScenarioId;
   serverHasGoogleKey: boolean;
   googleTrafficSyncedAt?: string;
+  /** Corridors with live Google data in the last sync. */
+  googleLiveSegments: number;
+  /** Seconds between automatic server-side syncs (0 = manual only). */
+  googleAutoRefreshSec: number;
   kpis: NetworkKPIs;
   intersections: IntersectionNode[];
   segments: CorridorSegment[];
+  panels: DynamicMessagePanel[];
   events: TrafficEvent[];
 }

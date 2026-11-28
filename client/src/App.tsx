@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Compass,
   Cpu,
+  GitFork,
   KeyRound,
   Layers,
   Map as MapIcon,
@@ -13,25 +15,39 @@ import {
 import type {
   ControlMode,
   GreenWaveCorridorId,
+  MapScope,
   SimulationState,
   TrafficScenarioId,
 } from '../../shared/types';
 import { GoogleKeyModal } from './components/GoogleKeyModal';
 import { GoogleMapsView } from './components/GoogleMapsView';
-import { IntersectionInspector } from './components/IntersectionInspector';
+import { IntersectionInspector, type InspectorTab } from './components/IntersectionInspector';
 import { PalmaSimulationMap } from './components/PalmaSimulationMap';
 
-const STORAGE_GMAPS_KEY = 'palmaflow_gmaps_key';
+const STORAGE_GMAPS_KEY = 'proxffic_gmaps_key';
+/** Key name used before the Proxffic rename; read once so a saved key is not lost. */
+const LEGACY_STORAGE_GMAPS_KEY = 'palmaflow_gmaps_key';
+
+/** Browser-key live sync cadence (each sync = 1 Routes API request per corridor). */
+const CLIENT_LIVE_SYNC_MS = 5 * 60 * 1000;
 
 export function App() {
   const envGoogleKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ?? '';
   const [googleMapsKey, setGoogleMapsKey] = useState<string>(() => {
+    const legacy = localStorage.getItem(LEGACY_STORAGE_GMAPS_KEY);
+    if (legacy && !localStorage.getItem(STORAGE_GMAPS_KEY)) {
+      localStorage.setItem(STORAGE_GMAPS_KEY, legacy);
+    }
+    localStorage.removeItem(LEGACY_STORAGE_GMAPS_KEY);
     return localStorage.getItem(STORAGE_GMAPS_KEY) || envGoogleKey;
   });
 
   const [state, setState] = useState<SimulationState | null>(null);
   const [connected, setConnected] = useState(false);
   const [selectedId, setSelectedId] = useState<string>('pm-arago');
+  const [selectedPanelId, setSelectedPanelId] = useState<string | null>('pmv-ma13-marratxi');
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('signals');
+  const [mapScope, setMapScope] = useState<MapScope>('mallorca');
   const [mapEngine, setMapEngine] = useState<'vector' | 'google'>(() =>
     googleMapsKey ? 'google' : 'vector'
   );
@@ -45,7 +61,6 @@ export function App() {
     setAnnouncement(msg);
   }, []);
 
-  // Fetch initial snapshot + maintain live WebSocket connection
   useEffect(() => {
     let active = true;
     let reconnectTimer: number | undefined;
@@ -82,8 +97,7 @@ export function App() {
       };
 
       ws.onclose = () => {
-        if (!active) return;
-        setConnected(false);
+        if (active) setConnected(false);
         reconnectTimer = window.setTimeout(connectWs, 2000);
       };
     }
@@ -136,6 +150,24 @@ export function App() {
     announce(res.message);
   }
 
+  async function handleAutoOverflowPanels() {
+    const res = await postJson<{ message: string; state: SimulationState }>(
+      '/api/panels/auto-overflow'
+    );
+    setState(res.state);
+    setInspectorTab('panels');
+    announce(res.message);
+  }
+
+  async function handleUpdatePanel(
+    panelId: string,
+    payload: { diversionPct?: number; autoBalance?: boolean }
+  ) {
+    const res = await postJson<{ state: SimulationState }>(`/api/panels/${panelId}`, payload);
+    setState(res.state);
+    announce(`Panel ${panelId} actualizado`);
+  }
+
   async function handleUpdateTiming(
     id: string,
     payload: {
@@ -156,6 +188,16 @@ export function App() {
     const res = await postJson<{ state: SimulationState }>(`/api/intersections/${id}/flush`);
     setState(res.state);
     announce(`Descarga rápida activada en ${id}`);
+  }
+
+  function handleSelectIntersection(id: string) {
+    setSelectedId(id);
+    setInspectorTab('signals');
+  }
+
+  function handleSelectPanel(panelId: string) {
+    setSelectedPanelId(panelId);
+    setInspectorTab('panels');
   }
 
   function handleSaveGoogleKey(nextKey: string) {
@@ -196,10 +238,44 @@ export function App() {
     return state.intersections.find((n) => n.id === selectedId) ?? state.intersections[0];
   }, [state, selectedId]);
 
+  // Only the worst nodes go on the quick bar so it never covers the map
+  const quickBarNodes = useMemo(() => {
+    if (!state) return [];
+    const pool = state.intersections.filter((n) =>
+      mapScope === 'palma' ? n.kind === 'urban-signal' : true
+    );
+    return pool
+      .filter((n) => n.isBottleneck || n.id === selectedId)
+      .sort((a, b) => b.saturationPct - a.saturationPct)
+      .slice(0, 6);
+  }, [state, mapScope, selectedId]);
+
+  // Live Google traffic from the browser key when the server has no key of its own
+  const serverHasGoogleKey = state?.serverHasGoogleKey ?? false;
+  const [liveSyncError, setLiveSyncError] = useState<string | null>(null);
+  useEffect(() => {
+    if (mapEngine !== 'google' || !googleMapsKey || serverHasGoogleKey) return;
+    let cancelled = false;
+    const run = () =>
+      handleSyncGoogleRoutes(googleMapsKey)
+        .then(() => !cancelled && setLiveSyncError(null))
+        .catch((err: Error) => !cancelled && setLiveSyncError(err.message));
+    void run();
+    const timer = setInterval(run, CLIENT_LIVE_SYNC_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+    // handleSyncGoogleRoutes only depends on setState, which is stable.
+  }, [mapEngine, googleMapsKey, serverHasGoogleKey]);
+
   if (!state || !selectedNode) {
     return (
-      <div className="app-shell" style={{ placeItems: 'center', display: 'grid', gridTemplateColumns: '1fr' }}>
-        <p style={{ color: 'var(--text-secondary)' }}>Conectando con PalmaFlow TMC...</p>
+      <div
+        className="app-shell"
+        style={{ placeItems: 'center', display: 'grid', gridTemplateColumns: '1fr' }}
+      >
+        <p style={{ color: 'var(--text-secondary)' }}>Conectando con Proxffic TMC...</p>
       </div>
     );
   }
@@ -230,8 +306,10 @@ export function App() {
             <TrafficCone size={20} />
           </div>
           <div>
-            <h1 className="brand-title">PalmaFlow · Control Semafórico</h1>
-            <p className="brand-subtitle">Palma de Mallorca · {state.simTimeLabel}h</p>
+            <h1 className="brand-title">Proxffic · Control Insular y Palma</h1>
+            <p className="brand-subtitle">
+              Red Viaria de Mallorca · {state.simTimeLabel}h
+            </p>
           </div>
           <span className={`status-pill ${connected ? '' : 'offline'}`}>
             <span className="status-dot" aria-hidden="true" />
@@ -255,8 +333,8 @@ export function App() {
             </span>
           </div>
           <div className="kpi-chip">
-            <span className="kpi-label">Flujo evacuado</span>
-            <span className="kpi-value">{state.kpis.throughputVehPerHour} veh/h</span>
+            <span className="kpi-label">Carga desviada PMV</span>
+            <span className="kpi-value good">{state.kpis.divertedVehiclesPerHour} veh/h</span>
           </div>
           <div className="kpi-chip">
             <span className="kpi-label">CO₂ ahorrado</span>
@@ -265,9 +343,13 @@ export function App() {
         </div>
 
         <div className="topbar-actions">
+          <button type="button" className="btn btn-amber" onClick={handleAutoOverflowPanels}>
+            <GitFork size={15} aria-hidden="true" />
+            Desbordar Carga (PMV)
+          </button>
           <button type="button" className="btn btn-primary" onClick={handleOptimize}>
             <Sparkles size={15} aria-hidden="true" />
-            Optimizar Cuellos de Botella
+            Optimizar Toda la Red
           </button>
           <button type="button" className="btn" onClick={() => setKeyModalOpen(true)}>
             <KeyRound size={15} aria-hidden="true" />
@@ -280,6 +362,27 @@ export function App() {
       <main id="main-map" className="map-workspace" tabIndex={-1}>
         <div className="control-toolbar" role="region" aria-label="Controles de simulación y mapa">
           <div className="control-group">
+            <span className="control-group-label">Vista</span>
+            <div className="segmented" role="group" aria-label="Ámbito geográfico">
+              <button
+                type="button"
+                aria-pressed={mapScope === 'mallorca'}
+                onClick={() => setMapScope('mallorca')}
+              >
+                <Compass size={12} style={{ marginInlineEnd: 4, verticalAlign: -1 }} aria-hidden="true" />
+                Tota Mallorca
+              </button>
+              <button
+                type="button"
+                aria-pressed={mapScope === 'palma'}
+                onClick={() => setMapScope('palma')}
+              >
+                Palma Ciutat
+              </button>
+            </div>
+          </div>
+
+          <div className="control-group">
             <label htmlFor="scenario-select" className="control-group-label">
               Escenario
             </label>
@@ -290,14 +393,15 @@ export function App() {
               onChange={(e) => handleScenarioChange(e.target.value as TrafficScenarioId)}
             >
               <option value="morning-peak">Hora Punta Matinal (08:15)</option>
-              <option value="cruise-port">Creuers i Marítim (11:30)</option>
+              <option value="cruise-port">Creuers i Aeroport (11:30)</option>
               <option value="rain-incident">Pluja i Retenció Ma-20 (18:10)</option>
+              <option value="weekend-beaches">Operació Platges i Serra (10:30)</option>
               <option value="night-flow">Fluïdesa Nocturna (22:45)</option>
             </select>
           </div>
 
           <div className="control-group">
-            <span className="control-group-label">Control</span>
+            <span className="control-group-label">Semáforos</span>
             <div className="segmented" role="group" aria-label="Modo de regulación semafórica">
               <button
                 type="button"
@@ -352,7 +456,11 @@ export function App() {
               aria-label={state.paused ? 'Reanudar simulación' : 'Pausar simulación'}
               onClick={() => handleSimControl({ paused: !state.paused })}
             >
-              {state.paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+              {state.paused ? (
+                <Play size={14} aria-hidden="true" />
+              ) : (
+                <Pause size={14} aria-hidden="true" />
+              )}
               {state.paused ? 'Reanudar' : 'Pausar'}
             </button>
 
@@ -378,7 +486,7 @@ export function App() {
                 onClick={() => setMapEngine('vector')}
               >
                 <MapIcon size={12} style={{ marginInlineEnd: 4, verticalAlign: -1 }} aria-hidden="true" />
-                Mapa Simulador
+                Simulador
               </button>
               <button
                 type="button"
@@ -415,20 +523,38 @@ export function App() {
             >
               Corredores
             </button>
+
+            <span
+              className={`live-chip ${state.googleLiveSegments > 0 ? 'on' : ''} ${liveSyncError ? 'error' : ''}`}
+              title={
+                liveSyncError ??
+                (state.googleLiveSegments > 0
+                  ? `Routes API: ${state.googleLiveSegments} corredores sobre calles reales${
+                      state.googleAutoRefreshSec ? ` · refresco cada ${Math.round(state.googleAutoRefreshSec / 60)} min` : ''
+                    }`
+                  : 'Sin datos en vivo de Google: usando modelo simulado')
+              }
+            >
+              <span className="live-dot" aria-hidden="true" />
+              {liveSyncError
+                ? 'Google Live: error'
+                : state.googleLiveSegments > 0
+                  ? `Google Live ${state.googleTrafficSyncedAt ?? ''}`
+                  : 'Simulado'}
+            </span>
           </div>
         </div>
 
         <div className="map-stage">
-          {/* Quick bottleneck jump pills */}
-          <div className="map-quick-bar" aria-label="Acceso rápido a intersecciones">
-            {state.intersections.map((node) => (
+          <div className="map-quick-bar" aria-label="Acceso rápido a nodos y accesos">
+            {quickBarNodes.map((node) => (
               <button
                 key={node.id}
                 type="button"
                 className={`map-quick-pill ${node.id === selectedNode.id ? 'selected' : ''} ${
                   node.isBottleneck ? 'bottleneck' : ''
                 }`}
-                onClick={() => setSelectedId(node.id)}
+                onClick={() => handleSelectIntersection(node.id)}
               >
                 <span
                   className="legend-swatch"
@@ -449,20 +575,28 @@ export function App() {
           {mapEngine === 'google' && googleMapsKey ? (
             <GoogleMapsView
               apiKey={googleMapsKey}
+              scope={mapScope}
               intersections={state.intersections}
               segments={state.segments}
+              panels={state.panels}
               selectedId={selectedNode.id}
+              selectedPanelId={selectedPanelId}
               showGoogleTraffic={showGoogleTraffic}
               showCorridors={showCorridors}
-              onSelectIntersection={setSelectedId}
+              onSelectIntersection={handleSelectIntersection}
+              onSelectPanel={handleSelectPanel}
               onFallbackToVectorMap={() => setMapEngine('vector')}
             />
           ) : (
             <PalmaSimulationMap
+              scope={mapScope}
               intersections={state.intersections}
               segments={state.segments}
+              panels={state.panels}
               selectedId={selectedNode.id}
-              onSelectIntersection={setSelectedId}
+              selectedPanelId={selectedPanelId}
+              onSelectIntersection={handleSelectIntersection}
+              onSelectPanel={handleSelectPanel}
               showCorridors={showCorridors}
             />
           )}
@@ -474,11 +608,15 @@ export function App() {
             </span>
             <span className="legend-item">
               <span className="legend-swatch" style={{ background: '#f59e0b' }} />
-              Denso (55–74%)
+              Denso / PMV activo
             </span>
             <span className="legend-item">
               <span className="legend-swatch" style={{ background: '#ef4444' }} />
-              Cuello de botella (≥75%)
+              Cuello crítico (≥75%)
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch" style={{ background: '#22d3ee' }} />
+              Ruta alternativa con desvío
             </span>
             {!googleMapsKey && (
               <button
@@ -494,15 +632,23 @@ export function App() {
         </div>
       </main>
 
-      {/* Right Bottleneck & Traffic Light Inspector */}
+      {/* Right Bottleneck, Signal & PMV Diversion Inspector */}
       <IntersectionInspector
+        activeTab={inspectorTab}
+        onTabChange={setInspectorTab}
         intersections={state.intersections}
+        segments={state.segments}
+        panels={state.panels}
         selectedNode={selectedNode}
+        selectedPanelId={selectedPanelId}
         history={state.kpis.history}
         events={state.events}
-        onSelectIntersection={setSelectedId}
+        onSelectIntersection={handleSelectIntersection}
+        onSelectPanel={handleSelectPanel}
         onUpdateTiming={handleUpdateTiming}
         onFlushBottleneck={handleFlushBottleneck}
+        onUpdatePanel={handleUpdatePanel}
+        onAutoOverflowPanels={handleAutoOverflowPanels}
       />
 
       <GoogleKeyModal

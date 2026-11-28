@@ -10,6 +10,7 @@ import type {
   GreenWaveCorridorId,
   TrafficScenarioId,
 } from '../shared/types.js';
+import { fetchLiveNetwork } from './googleRoutes.js';
 import { PalmaTrafficEngine } from './trafficEngine.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -42,7 +43,7 @@ wss.on('connection', (ws) => {
 });
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'palma-traffic-control', tick: engine.getState().tick });
+  res.json({ ok: true, service: 'proxffic', tick: engine.getState().tick });
 });
 
 app.get('/api/state', (_req, res) => {
@@ -88,6 +89,27 @@ app.post('/api/mode', (req, res) => {
   res.json(engine.getState());
 });
 
+app.post('/api/panels/auto-overflow', (_req, res) => {
+  const result = engine.autoOverflowPanels();
+  broadcastState();
+  res.json({ ...result, state: engine.getState() });
+});
+
+app.post('/api/panels/:id', (req, res) => {
+  const { diversionPct, autoBalance, activeMessage } = req.body ?? {};
+  const updated = engine.updatePanel(req.params.id, {
+    diversionPct,
+    autoBalance,
+    activeMessage,
+  });
+  if (!updated) {
+    res.status(404).json({ error: 'Panel PMV no encontrado' });
+    return;
+  }
+  broadcastState();
+  res.json({ panel: updated, state: engine.getState() });
+});
+
 app.post('/api/scenario', (req, res) => {
   const { scenario, speedMultiplier } = req.body as {
     scenario?: TrafficScenarioId;
@@ -95,7 +117,9 @@ app.post('/api/scenario', (req, res) => {
   };
   if (
     !scenario ||
-    !['morning-peak', 'cruise-port', 'rain-incident', 'night-flow'].includes(scenario)
+    !['morning-peak', 'cruise-port', 'rain-incident', 'weekend-beaches', 'night-flow'].includes(
+      scenario
+    )
   ) {
     res.status(400).json({ error: 'Escenario inválido' });
     return;
@@ -126,6 +150,33 @@ app.post('/api/optimize', (_req, res) => {
   res.json({ ...result, state: engine.getState() });
 });
 
+let syncInFlight: Promise<{ applied: number; errors: string[] }> | null = null;
+/** Minimum gap between Google syncs: the endpoint is public and each sync is billed per corridor. */
+const GOOGLE_SYNC_COOLDOWN_MS = 60_000;
+let lastSync: { at: number; result: { applied: number; errors: string[] } } | null = null;
+
+/** Pulls live Google Routes data for every corridor; concurrent calls share one run. */
+function syncGoogleTraffic(apiKey: string): Promise<{ applied: number; errors: string[] }> {
+  if (!syncInFlight && lastSync && Date.now() - lastSync.at < GOOGLE_SYNC_COOLDOWN_MS) {
+    return Promise.resolve(lastSync.result);
+  }
+  if (!syncInFlight) {
+    syncInFlight = fetchLiveNetwork(apiKey, engine.getState().segments, engine.getSchematicPaths())
+      .then(({ live, errors }) => {
+        const applied = engine.applyGoogleLiveData(live);
+        if (applied > 0) {
+          broadcastState();
+          lastSync = { at: Date.now(), result: { applied, errors } };
+        }
+        return { applied, errors };
+      })
+      .finally(() => {
+        syncInFlight = null;
+      });
+  }
+  return syncInFlight;
+}
+
 app.post('/api/google-traffic-sync', async (req, res) => {
   const headerKey = req.header('x-google-maps-key');
   const apiKey = headerKey || GOOGLE_SERVER_KEY;
@@ -137,59 +188,17 @@ app.post('/api/google-traffic-sync', async (req, res) => {
     return;
   }
 
-  const state = engine.getState();
-  const factors: Record<string, number> = {};
-
   try {
-    // Query Google Routes API (TRAFFIC_AWARE) on primary Palma corridors
-    const probeSegments = state.segments.slice(0, 4);
-    await Promise.all(
-      probeSegments.map(async (seg) => {
-        const origin = seg.path[0];
-        const dest = seg.path[seg.path.length - 1];
-        const response = await fetch(
-          'https://routes.googleapis.com/directions/v2:computeRoutes',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Goog-Api-Key': apiKey,
-              'X-Goog-FieldMask': 'routes.duration,routes.staticDuration',
-            },
-            body: JSON.stringify({
-              origin: { location: { latLng: { latitude: origin.lat, longitude: origin.lng } } },
-              destination: { location: { latLng: { latitude: dest.lat, longitude: dest.lng } } },
-              travelMode: 'DRIVE',
-              routingPreference: 'TRAFFIC_AWARE',
-            }),
-          }
-        );
-
-        if (!response.ok) return;
-        const data = (await response.json()) as {
-          routes?: Array<{ duration?: string; staticDuration?: string }>;
-        };
-        const route = data.routes?.[0];
-        if (!route?.duration || !route?.staticDuration) return;
-        const liveSec = parseFloat(route.duration.replace('s', ''));
-        const staticSec = parseFloat(route.staticDuration.replace('s', ''));
-        if (staticSec > 0 && Number.isFinite(liveSec)) {
-          factors[seg.id] = liveSec / staticSec;
-        }
-      })
-    );
-
-    if (Object.keys(factors).length === 0) {
+    const { applied, errors } = await syncGoogleTraffic(apiKey);
+    if (applied === 0) {
       res.status(502).json({
-        error:
-          'Google Routes API no devolvió datos de tráfico en vivo. Verifica que Routes API esté habilitada en tu proyecto.',
+        error: `Google Routes API no devolvió datos de tráfico en vivo. Verifica que Routes API esté habilitada en tu proyecto.${
+          errors[0] ? ` (${errors[0]})` : ''
+        }`,
       });
       return;
     }
-
-    engine.applyGoogleDelayFactors(factors);
-    broadcastState();
-    res.json({ syncedSegments: Object.keys(factors).length, state: engine.getState() });
+    res.json({ syncedSegments: applied, failedSegments: errors.length, state: engine.getState() });
   } catch (err) {
     res.status(502).json({
       error: `Error conectando con Google Routes API: ${(err as Error).message}`,
@@ -197,9 +206,27 @@ app.post('/api/google-traffic-sync', async (req, res) => {
   }
 });
 
+// Automatic live refresh when the server owns a key (GOOGLE_TRAFFIC_REFRESH_SEC=0 disables it)
+const GOOGLE_REFRESH_SEC = GOOGLE_SERVER_KEY
+  ? Math.max(0, Number(process.env.GOOGLE_TRAFFIC_REFRESH_SEC ?? 300) || 0)
+  : 0;
+engine.setGoogleAutoRefresh(GOOGLE_REFRESH_SEC, Boolean(GOOGLE_SERVER_KEY));
+if (GOOGLE_SERVER_KEY) {
+  const runAutoSync = () =>
+    syncGoogleTraffic(GOOGLE_SERVER_KEY)
+      .then(({ applied, errors }) =>
+        console.log(`Google Live: ${applied} corredores sincronizados, ${errors.length} fallos`)
+      )
+      .catch((err: Error) => console.warn(`Google Live sync falló: ${err.message}`));
+  void runAutoSync();
+  if (GOOGLE_REFRESH_SEC > 0) {
+    setInterval(runAutoSync, Math.max(60, GOOGLE_REFRESH_SEC) * 1000);
+  }
+}
+
 // Serve built client in production
 const clientDist = path.resolve(__dirname, '../../client');
-if (process.env.NODE_ENV === 'production') {
+if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
   app.use(express.static(clientDist));
   app.get('*', (_req, res) => {
     res.sendFile(path.join(clientDist, 'index.html'));
@@ -217,6 +244,11 @@ setInterval(() => {
   }
 }, 1000);
 
-server.listen(PORT, () => {
-  console.log(`PalmaFlow API & WebSocket server listening on http://localhost:${PORT}`);
-});
+// On Vercel the platform owns the listener: the function entry (api/index.ts) exports this server.
+if (!process.env.VERCEL) {
+  server.listen(PORT, () => {
+    console.log(`Proxffic API & WebSocket server listening on http://localhost:${PORT}`);
+  });
+}
+
+export default server;

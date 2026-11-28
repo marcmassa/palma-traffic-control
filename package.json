@@ -1,5 +1,5 @@
 {
-  "name": "palma-traffic-control",
+  "name": "proxffic",
   "version": "1.0.0",
   "private": true,
   "description": "Gestor inteligente de tráfico y semáforos para descongestionar cuellos de botella en Palma de Mallorca con integración de Google Maps",

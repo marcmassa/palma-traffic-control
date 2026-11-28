@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CorridorSegment, IntersectionNode } from '../../../shared/types';
+import type {
+  CorridorSegment,
+  DynamicMessagePanel,
+  IntersectionNode,
+  LatLng,
+  LiveSpeed,
+  MapScope,
+} from '../../../shared/types';
+import { clusterNodes, type NodeCluster } from '../mapClustering';
 
+/* Minimal typings for the subset of the Maps JavaScript API we use. */
 interface GoogleMapsSymbol {
   path: number;
   scale: number;
@@ -10,8 +19,27 @@ interface GoogleMapsSymbol {
   strokeWeight: number;
 }
 
+interface MarkerLabel {
+  text: string;
+  color: string;
+  fontSize: string;
+  fontWeight: string;
+}
+
+interface MapsEventListener {
+  remove: () => void;
+}
+
+interface GoogleLatLngBounds {
+  extend: (p: LatLng) => GoogleLatLngBounds;
+}
+
 interface GoogleMapsMap {
-  setCenter?: (latLng: { lat: number; lng: number }) => void;
+  setCenter: (latLng: LatLng) => void;
+  setZoom: (zoom: number) => void;
+  getZoom: () => number | undefined;
+  fitBounds: (bounds: GoogleLatLngBounds | BoundsLiteral, padding?: number) => void;
+  addListener: (event: string, handler: () => void) => MapsEventListener;
 }
 
 interface GoogleMapsTrafficLayer {
@@ -21,17 +49,17 @@ interface GoogleMapsTrafficLayer {
 interface GoogleMapsMarker {
   setMap: (map: GoogleMapsMap | null) => void;
   setIcon: (icon: GoogleMapsSymbol) => void;
-  setLabel: (label: { text: string; color: string; fontSize: string; fontWeight: string }) => void;
-  addListener: (event: string, handler: () => void) => void;
+  setLabel: (label: MarkerLabel | null) => void;
+  setPosition: (p: LatLng) => void;
+  setTitle: (title: string) => void;
+  setZIndex: (z: number) => void;
+  addListener: (event: string, handler: () => void) => MapsEventListener;
 }
 
 interface GoogleMapsPolyline {
   setMap: (map: GoogleMapsMap | null) => void;
-  setOptions: (opts: {
-    strokeColor?: string;
-    strokeWeight?: number;
-    map?: GoogleMapsMap | null;
-  }) => void;
+  setPath: (path: LatLng[]) => void;
+  setOptions: (opts: Record<string, unknown>) => void;
 }
 
 interface GoogleMapsNamespace {
@@ -40,6 +68,7 @@ interface GoogleMapsNamespace {
     TrafficLayer: new () => GoogleMapsTrafficLayer;
     Marker: new (opts: Record<string, unknown>) => GoogleMapsMarker;
     Polyline: new (opts: Record<string, unknown>) => GoogleMapsPolyline;
+    LatLngBounds: new () => GoogleLatLngBounds;
     SymbolPath: { CIRCLE: number };
   };
 }
@@ -51,32 +80,64 @@ declare global {
   }
 }
 
+interface BoundsLiteral {
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+}
+
 interface GoogleMapsViewProps {
   apiKey: string;
+  scope: MapScope;
   intersections: IntersectionNode[];
   segments: CorridorSegment[];
+  panels: DynamicMessagePanel[];
   selectedId: string;
+  selectedPanelId: string | null;
   showGoogleTraffic: boolean;
   showCorridors: boolean;
   onSelectIntersection: (id: string) => void;
+  onSelectPanel: (panelId: string) => void;
   onFallbackToVectorMap: () => void;
 }
+
+const SCOPE_BOUNDS: Record<MapScope, BoundsLiteral> = {
+  mallorca: { north: 39.97, south: 39.26, east: 3.48, west: 2.33 },
+  palma: { north: 39.598, south: 39.548, east: 2.695, west: 2.612 },
+};
+/** Pan limits: the island plus a margin of sea. */
+const MALLORCA_RESTRICTION: BoundsLiteral = { north: 40.2, south: 39.05, east: 3.75, west: 2.05 };
+
+/** Zoom thresholds for level of detail. */
+const ZOOM_URBAN_NODES = 12; // below: Palma signals collapse into clusters
+const ZOOM_URBAN_SEGMENTS = 12; // below: urban corridors are hidden
+const ZOOM_FULL_LABELS = 15; // from here: every node shows its countdown
 
 const DARK_MAP_STYLES = [
   { elementType: 'geometry', stylers: [{ color: '#0b1220' }] },
   { elementType: 'labels.text.stroke', stylers: [{ color: '#0b1220' }] },
   { elementType: 'labels.text.fill', stylers: [{ color: '#8ea1b8' }] },
   { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#1e293b' }] },
+  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#9fb0c6' }] },
+  { featureType: 'road.local', elementType: 'geometry', stylers: [{ color: '#172234' }] },
   { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#273549' }] },
   { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#334155' }] },
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#061527' }] },
   { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit.station', stylers: [{ visibility: 'simplified' }] },
 ];
 
 function loadColor(loadPct: number): string {
   if (loadPct >= 75) return '#ef4444';
   if (loadPct >= 55) return '#f59e0b';
   return '#22c55e';
+}
+
+function liveSpeedColor(speed: LiveSpeed): string {
+  if (speed === 'TRAFFIC_JAM') return '#b91c1c';
+  if (speed === 'SLOW') return '#f97316';
+  return '#4ade80';
 }
 
 function signalHex(color: IntersectionNode['signalColor']): string {
@@ -112,25 +173,44 @@ function loadGoogleMapsScript(apiKey: string): Promise<void> {
   });
 }
 
+function isPalmaPanel(panel: DynamicMessagePanel, nodesById: Map<string, IntersectionNode>): boolean {
+  return nodesById.get(panel.sourceNodeId)?.kind === 'urban-signal';
+}
+
 export function GoogleMapsView({
   apiKey,
+  scope,
   intersections,
   segments,
+  panels,
   selectedId,
+  selectedPanelId,
   showGoogleTraffic,
   showCorridors,
   onSelectIntersection,
+  onSelectPanel,
   onFallbackToVectorMap,
 }: GoogleMapsViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GoogleMapsMap | null>(null);
   const trafficLayerRef = useRef<GoogleMapsTrafficLayer | null>(null);
   const markersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
+  const clusterMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
+  const panelMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   const polylinesRef = useRef<Map<string, GoogleMapsPolyline>>(new Map());
+  const livePolylinesRef = useRef<Map<string, GoogleMapsPolyline[]>>(new Map());
+  const pathSignatureRef = useRef<Map<string, string>>(new Map());
+  const clusterTargetsRef = useRef<Map<string, NodeCluster<IntersectionNode>>>(new Map());
+  const selectHandlersRef = useRef({ onSelectIntersection, onSelectPanel });
+  selectHandlersRef.current = { onSelectIntersection, onSelectPanel };
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [zoom, setZoom] = useState(scope === 'mallorca' ? 10 : 14);
 
   useEffect(() => {
     let cancelled = false;
+    let zoomListener: MapsEventListener | null = null;
     setErrorMsg(null);
 
     window.gm_authFailure = () => {
@@ -146,110 +226,273 @@ export function GoogleMapsView({
         if (cancelled || !containerRef.current || !window.google?.maps) return;
 
         const map = new window.google.maps.Map(containerRef.current, {
-          center: { lat: 39.5738, lng: 2.6485 },
-          zoom: 14,
+          center: { lat: 39.635, lng: 2.86 },
+          zoom: 10,
+          minZoom: 9,
+          maxZoom: 20,
+          restriction: { latLngBounds: MALLORCA_RESTRICTION, strictBounds: false },
+          gestureHandling: 'greedy',
+          clickableIcons: false,
           styles: DARK_MAP_STYLES,
           mapTypeControl: false,
           streetViewControl: false,
-          fullscreenControl: false,
+          fullscreenControl: true,
         });
+        map.fitBounds(SCOPE_BOUNDS[scope], 24);
 
         const trafficLayer = new window.google.maps.TrafficLayer();
-        if (showGoogleTraffic) {
-          trafficLayer.setMap(map);
-        }
+        if (showGoogleTraffic) trafficLayer.setMap(map);
+
+        zoomListener = map.addListener('zoom_changed', () => {
+          const z = map.getZoom();
+          if (typeof z === 'number') setZoom(Math.round(z));
+        });
 
         mapRef.current = map;
         trafficLayerRef.current = trafficLayer;
+        setMapReady(true);
       })
       .catch((err: Error) => {
-        if (!cancelled) {
-          setErrorMsg(err.message);
-        }
+        if (!cancelled) setErrorMsg(err.message);
       });
 
     return () => {
       cancelled = true;
+      zoomListener?.remove();
       for (const m of markersRef.current.values()) m.setMap(null);
       markersRef.current.clear();
+      for (const m of clusterMarkersRef.current.values()) m.setMap(null);
+      clusterMarkersRef.current.clear();
+      for (const pm of panelMarkersRef.current.values()) pm.setMap(null);
+      panelMarkersRef.current.clear();
       for (const p of polylinesRef.current.values()) p.setMap(null);
       polylinesRef.current.clear();
+      for (const list of livePolylinesRef.current.values()) for (const p of list) p.setMap(null);
+      livePolylinesRef.current.clear();
+      pathSignatureRef.current.clear();
       trafficLayerRef.current?.setMap(null);
       mapRef.current = null;
+      setMapReady(false);
     };
+    // The map is created once per key; scope/traffic changes are applied by the effects below.
   }, [apiKey]);
 
-  // Toggle TrafficLayer
+  // Frame the island or the city when the scope toggles
+  useEffect(() => {
+    mapRef.current?.fitBounds(SCOPE_BOUNDS[scope], 24);
+  }, [scope, mapReady]);
+
   useEffect(() => {
     if (!trafficLayerRef.current || !mapRef.current) return;
     trafficLayerRef.current.setMap(showGoogleTraffic ? mapRef.current : null);
-  }, [showGoogleTraffic]);
+  }, [showGoogleTraffic, mapReady]);
 
-  // Sync corridors and signal markers
+  // Corridors: real road geometry once Google snapped them, plus live speed stretches
   useEffect(() => {
     const map = mapRef.current;
     const gmaps = window.google?.maps;
     if (!map || !gmaps) return;
 
+    const activeAltSet = new Set<string>();
+    for (const p of panels) if (p.diversionPct > 0) activeAltSet.add(p.alternativeSegmentId);
+    const weightScale = zoom >= 16 ? 1.8 : zoom >= 14 ? 1.4 : zoom >= 12 ? 1.1 : 0.8;
+
     for (const seg of segments) {
+      const visible =
+        showCorridors && (seg.scope === 'island' || zoom >= ZOOM_URBAN_SEGMENTS);
+      const isAltActive = activeAltSet.has(seg.id);
+      const color = isAltActive ? '#22d3ee' : loadColor(seg.currentLoadPct);
+      const baseWeight = isAltActive ? 7 : seg.currentLoadPct >= 75 ? 6 : 5;
+      const signature = `${seg.path.length}:${seg.path[0]?.lat}:${seg.path[seg.path.length - 1]?.lng}`;
+      const pathChanged = pathSignatureRef.current.get(seg.id) !== signature;
+      pathSignatureRef.current.set(seg.id, signature);
+
       let poly = polylinesRef.current.get(seg.id);
       if (!poly) {
-        poly = new gmaps.Polyline({
-          path: seg.path,
-          geodesic: true,
-          strokeOpacity: 0.82,
-          strokeWeight: 5,
-          map: showCorridors ? map : null,
-        });
+        poly = new gmaps.Polyline({ path: seg.path, geodesic: false, clickable: false });
         polylinesRef.current.set(seg.id, poly);
-      } else {
-        poly.setOptions({
-          strokeColor: loadColor(seg.currentLoadPct),
-          strokeWeight: seg.currentLoadPct >= 75 ? 6 : 4,
-          map: showCorridors ? map : null,
+      } else if (pathChanged) {
+        poly.setPath(seg.path);
+      }
+      poly.setOptions({
+        strokeColor: color,
+        // With live spans the band is a translucent halo around Google's own colours
+        strokeOpacity: seg.liveSpans ? 0.35 : 0.85,
+        strokeWeight: Math.round((seg.liveSpans ? baseWeight + 5 : baseWeight) * weightScale),
+        zIndex: isAltActive ? 30 : 20,
+        map: visible ? map : null,
+      });
+
+      const oldLive = livePolylinesRef.current.get(seg.id) ?? [];
+      if (pathChanged || oldLive.length !== (seg.liveSpans?.length ?? 0)) {
+        for (const p of oldLive) p.setMap(null);
+        livePolylinesRef.current.set(
+          seg.id,
+          (seg.liveSpans ?? []).map(
+            (span) =>
+              new gmaps.Polyline({
+                path: span.path,
+                strokeColor: liveSpeedColor(span.speed),
+                strokeOpacity: 0.95,
+                clickable: false,
+              })
+          )
+        );
+      }
+      for (const p of livePolylinesRef.current.get(seg.id) ?? []) {
+        p.setOptions({
+          strokeWeight: Math.max(2, Math.round(3 * weightScale)),
+          zIndex: 40,
+          map: visible ? map : null,
         });
       }
     }
+  }, [segments, panels, showCorridors, zoom, mapReady]);
+
+  // Intersections with level of detail and clustering
+  useEffect(() => {
+    const map = mapRef.current;
+    const gmaps = window.google?.maps;
+    if (!map || !gmaps) return;
+
+    const urban = intersections.filter((n) => n.kind === 'urban-signal');
+    const gateways = intersections.filter((n) => n.kind === 'island-gateway');
+    const clusters =
+      zoom < ZOOM_URBAN_NODES
+        ? clusterNodes(urban, (360 / (256 * 2 ** zoom)) * 70) // ~70 px cells
+        : urban.map((n) => ({ id: n.id, members: [n], lat: n.lat, lng: n.lng }));
+
+    const shownSingles = new Set<string>();
+    const shownClusters = new Set<string>();
+    for (const c of clusters) {
+      if (c.members.length === 1) shownSingles.add(c.members[0].id);
+      else shownClusters.add(c.id);
+    }
+    for (const g of gateways) shownSingles.add(g.id);
 
     for (const node of intersections) {
+      const visible = shownSingles.has(node.id);
       const isSelected = node.id === selectedId;
-      const color = signalHex(node.signalColor);
-      let marker = markersRef.current.get(node.id);
+      const isGateway = node.kind === 'island-gateway';
+      const showLabel = isSelected || isGateway || zoom >= ZOOM_FULL_LABELS || node.isBottleneck;
+      const small = !isGateway && zoom < ZOOM_FULL_LABELS && !showLabel;
       const icon: GoogleMapsSymbol = {
         path: gmaps.SymbolPath.CIRCLE,
-        scale: isSelected ? 13 : node.isBottleneck ? 11 : 9,
-        fillColor: color,
+        scale: isSelected ? 13 : small ? 6 : node.isBottleneck ? 11 : 10,
+        fillColor: signalHex(node.signalColor),
         fillOpacity: 0.95,
         strokeColor: isSelected ? '#22d3ee' : node.isBottleneck ? '#ef4444' : '#0f172a',
         strokeWeight: isSelected ? 3.5 : 2.5,
       };
+      const label: MarkerLabel | null = showLabel
+        ? { text: `${node.remainingSeconds}s`, color: '#041019', fontSize: '10px', fontWeight: '700' }
+        : null;
 
+      let marker = markersRef.current.get(node.id);
       if (!marker) {
-        marker = new gmaps.Marker({
-          position: { lat: node.lat, lng: node.lng },
-          map,
-          title: `${node.code} ${node.name}`,
-          label: {
-            text: `${node.remainingSeconds}s`,
-            color: '#041019',
-            fontSize: '10px',
-            fontWeight: '700',
-          },
-          icon,
-        });
-        marker.addListener('click', () => onSelectIntersection(node.id));
+        marker = new gmaps.Marker({ position: { lat: node.lat, lng: node.lng }, icon, label });
+        marker.addListener('click', () => selectHandlersRef.current.onSelectIntersection(node.id));
         markersRef.current.set(node.id, marker);
       } else {
         marker.setIcon(icon);
-        marker.setLabel({
-          text: `${node.remainingSeconds}s`,
-          color: '#041019',
-          fontSize: '10px',
-          fontWeight: '700',
-        });
+        marker.setLabel(label);
       }
+      marker.setTitle(
+        `${node.code} ${node.name} · ${node.saturationPct}% saturación · ${node.avgWaitSeconds}s espera`
+      );
+      marker.setZIndex(isSelected ? 1000 : node.isBottleneck ? 500 : 100);
+      marker.setMap(visible ? map : null);
     }
-  }, [intersections, segments, selectedId, showCorridors, onSelectIntersection]);
+
+    clusterTargetsRef.current = new Map(clusters.filter((c) => c.members.length > 1).map((c) => [c.id, c]));
+    for (const [id, marker] of clusterMarkersRef.current) {
+      if (!shownClusters.has(id)) marker.setMap(null);
+    }
+    for (const c of clusters) {
+      if (c.members.length < 2) continue;
+      const worst = Math.max(...c.members.map((m) => m.saturationPct));
+      const critical = c.members.filter((m) => m.isBottleneck).length;
+      const icon: GoogleMapsSymbol = {
+        path: gmaps.SymbolPath.CIRCLE,
+        scale: 14 + Math.min(10, c.members.length),
+        fillColor: loadColor(worst),
+        fillOpacity: 0.88,
+        strokeColor: '#e2e8f0',
+        strokeWeight: 2,
+      };
+      const label: MarkerLabel = {
+        text: String(c.members.length),
+        color: '#041019',
+        fontSize: '12px',
+        fontWeight: '800',
+      };
+      let marker = clusterMarkersRef.current.get(c.id);
+      if (!marker) {
+        marker = new gmaps.Marker({ position: { lat: c.lat, lng: c.lng }, icon, label });
+        marker.addListener('click', () => {
+          const target = clusterTargetsRef.current.get(c.id);
+          const m = mapRef.current;
+          if (!target || !m) return;
+          const bounds = new gmaps.LatLngBounds();
+          for (const n of target.members) bounds.extend({ lat: n.lat, lng: n.lng });
+          m.fitBounds(bounds, 80);
+        });
+        clusterMarkersRef.current.set(c.id, marker);
+      } else {
+        marker.setIcon(icon);
+        marker.setLabel(label);
+        marker.setPosition({ lat: c.lat, lng: c.lng });
+      }
+      marker.setTitle(
+        `${c.members.length} semáforos (${critical} críticos) — clic para ampliar: ${c.members
+          .map((m) => m.code)
+          .join(', ')}`
+      );
+      marker.setZIndex(800);
+      marker.setMap(map);
+    }
+  }, [intersections, selectedId, zoom, mapReady]);
+
+  // PMV panels: urban ones only when the city is legible
+  useEffect(() => {
+    const map = mapRef.current;
+    const gmaps = window.google?.maps;
+    if (!map || !gmaps) return;
+    const nodesById = new Map(intersections.map((n) => [n.id, n]));
+
+    for (const panel of panels) {
+      const isSelected = panel.id === selectedPanelId;
+      const active = panel.diversionPct > 0;
+      const visible = isSelected || !isPalmaPanel(panel, nodesById) || zoom >= ZOOM_URBAN_NODES;
+      const icon: GoogleMapsSymbol = {
+        path: gmaps.SymbolPath.CIRCLE,
+        scale: isSelected ? 12 : 10,
+        fillColor: active ? '#f59e0b' : '#334155',
+        fillOpacity: 0.96,
+        strokeColor: isSelected ? '#22d3ee' : '#05070b',
+        strokeWeight: isSelected ? 3 : 2,
+      };
+      const label: MarkerLabel = {
+        text: active ? `${panel.diversionPct}%` : 'PMV',
+        color: active ? '#041019' : '#e2e8f0',
+        fontSize: '9px',
+        fontWeight: '700',
+      };
+
+      let marker = panelMarkersRef.current.get(panel.id);
+      if (!marker) {
+        marker = new gmaps.Marker({ position: { lat: panel.lat, lng: panel.lng }, icon, label });
+        marker.addListener('click', () => selectHandlersRef.current.onSelectPanel(panel.id));
+        panelMarkersRef.current.set(panel.id, marker);
+      } else {
+        marker.setIcon(icon);
+        marker.setLabel(label);
+      }
+      marker.setTitle(`${panel.code} · ${panel.name} — ${panel.activeMessage}`);
+      marker.setZIndex(isSelected ? 1100 : 700);
+      marker.setMap(visible ? map : null);
+    }
+  }, [panels, intersections, selectedPanelId, zoom, mapReady]);
 
   if (errorMsg) {
     return (
@@ -258,11 +501,26 @@ export function GoogleMapsView({
           <span>{errorMsg}</span>
         </div>
         <button type="button" className="btn btn-primary" onClick={onFallbackToVectorMap}>
-          Cambiar al Mapa Vectorial Integrado de Palma
+          Cambiar al Mapa Vectorial Integrado de Mallorca
         </button>
       </div>
     );
   }
 
-  return <div ref={containerRef} className="google-map-canvas" aria-label="Mapa de Google Maps de Palma de Mallorca" />;
+  return (
+    <div className="google-map-wrap">
+      <div
+        ref={containerRef}
+        className="google-map-canvas"
+        aria-label="Mapa de Google Maps de Mallorca y accesos a Palma"
+      />
+      <div className="map-zoom-hint">
+        {zoom < ZOOM_URBAN_NODES
+          ? 'Vista insular · pulsa un grupo para ampliar Palma'
+          : zoom < ZOOM_FULL_LABELS
+            ? 'Vista urbana · acerca más para ver todos los tiempos de semáforo'
+            : 'Vista de detalle · calles y fases en tiempo real'}
+      </div>
+    </div>
+  );
 }

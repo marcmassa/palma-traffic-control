@@ -388,7 +388,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  max-inline-size: calc(100% - 1.7rem);
+  max-inline-size: calc(100% - 5rem);
 }
 
 .map-quick-pill {
@@ -822,6 +822,82 @@ dialog::backdrop {
   gap: 0.6rem;
 }
 
+/* Inspector Tabs & PMV LED Signs */
+.inspector-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.inspector-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-block-size: 32px;
+  padding: 0.3rem 0.45rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inspector-tab-btn[aria-selected='true'] {
+  background: var(--bg-card);
+  color: var(--accent-cyan);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.36);
+}
+
+.pmv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.72rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.pmv-card.selected {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
+}
+
+.pmv-led-sign {
+  padding: 0.5rem 0.65rem;
+  border-radius: 5px;
+  background: #05070b;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.38);
+}
+
+.pmv-route-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.45rem;
+  font-size: 0.71rem;
+}
+
+.pmv-route-box {
+  padding: 0.38rem 0.5rem;
+  border-radius: 5px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
 /* Responsive Breakpoint */
 @media (max-width: 1040px) {
   .app-shell {
@@ -839,4 +915,69 @@ dialog::backdrop {
     border-block-start: 1px solid var(--border-subtle);
     overflow-y: visible;
   }
+}
+
+/* Zoom level-of-detail hint (both map engines) */
+.google-map-wrap {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.map-zoom-hint {
+  position: absolute;
+  inset-block-end: 1rem;
+  inset-inline-end: 1rem;
+  z-index: 10;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  background: rgba(8, 13, 23, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+  font-size: 0.72rem;
+  pointer-events: none;
+}
+
+.vector-map-svg:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: -2px;
+}
+
+/* Google live data status */
+.live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #94a3b8;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-chip .live-dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: #64748b;
+}
+
+.live-chip.on {
+  color: #bbf7d0;
+  border-color: rgba(34, 197, 94, 0.5);
+}
+
+.live-chip.on .live-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+}
+
+.live-chip.error {
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.live-chip.error .live-dot {
+  background: #ef4444;
 }
