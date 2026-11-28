@@ -1,0 +1,2145 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<d2:payload xsi:type="sit:SituationPublication" lang="es" modelBaseVersion="3" profileName="DGT (Spain) Profile RTTI SituationPublication" profileVersion="3.7_3.1" xsi:schemaLocation="http://levelC/schema/3/d2Payload https://nap.dgt.es/datex2/v3/dgt/SituationPublication/xsd/3.7_1.0/LevelC_3_D2Payload.xsd" xmlns:com="http://levelC/schema/3/common" xmlns:loc="http://levelC/schema/3/locationReferencing" xmlns:cse="http://levelC/schema/3/commonSpanishExtension" xmlns:sse="http://levelC/schema/3/situationSpanishExtension" xmlns:d2="http://levelC/schema/3/d2Payload" xmlns:sit="http://levelC/schema/3/situation" xmlns:ns3="http://levelC/schema/3/locationExtension" xmlns:lse="http://levelC/schema/3/locationReferencingSpanishExtension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <com:feedDescription>
+        <com:values>
+            <com:value>Publicación de incidencias de trafico activas en las carreteras Españolas.</com:value>
+        </com:values>
+    </com:feedDescription>
+    <com:publicationTime>2026-11-28T12:42:45.445+01:00</com:publicationTime>
+    <com:publicationCreator>
+        <com:country>es</com:country>
+        <com:nationalIdentifier>DGT</com:nationalIdentifier>
+    </com:publicationCreator>
+        <sit:situation id="22943388">
+        <sit:headerInformation>
+            <com:informationStatus>real</com:informationStatus>
+        </sit:headerInformation>
+        <sit:situationRecord xsi:type="sit:RoadOrCarriagewayOrLaneManagement" id="27194566" version="3">
+            <sit:situationRecordCreationReference>TRZ_OB20260826/025480.3187264.2.2</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-09-08T12:29:36.000+02:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-09-08T12:29:36.000+02:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-09-08T12:29:00.000+02:00</com:overallStartTime>
+                    <com:overallEndTime>2027-06-04T12:00:00.000+02:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:PointLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:infrastructureDescriptor>onRoundabout</loc:infrastructureDescriptor>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage>rightLane</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>Ma-11</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegPointLocation xsi:type="loc:TpegSimplePoint">
+                    <loc:tpegDirection>southWestBound</loc:tpegDirection>
+                    <loc:tpegSimplePointLocationType>nonLinkedPoint</loc:tpegSimplePointLocationType>
+                    <loc:point xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.607338</loc:latitude>
+                            <loc:longitude>2.6555562</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>4.45</lse:kilometerPoint>
+                                <lse:municipality>Palma</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:point>
+                    <loc:_tpegSimplePointExtension>
+                        <loc:extendedTpegSimplePoint>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegSimplePoint>
+                    </loc:_tpegSimplePointExtension>
+                </loc:tpegPointLocation>
+            </sit:locationReference>
+            <sit:complianceOption>mandatory</sit:complianceOption>
+            <sit:forVehiclesWithCharacteristicsOf>
+                <com:vehicleType>anyVehicle</com:vehicleType>
+            </sit:forVehiclesWithCharacteristicsOf>
+            <sit:roadOrCarriagewayOrLaneManagementType>narrowLanes</sit:roadOrCarriagewayOrLaneManagementType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:RoadOrCarriagewayOrLaneManagement" id="27194565" version="2">
+            <sit:situationRecordCreationReference>TRZ_OB20260826/025480.3187264.0.1</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-09-08T12:29:29.000+02:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-09-08T12:29:29.000+02:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-09-08T12:29:00.000+02:00</com:overallStartTime>
+                    <com:overallEndTime>2027-06-04T12:00:00.000+02:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:PointLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:infrastructureDescriptor>onRoundabout</loc:infrastructureDescriptor>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage>rightLane</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>Ma-11</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegPointLocation xsi:type="loc:TpegSimplePoint">
+                    <loc:tpegDirection>northBound</loc:tpegDirection>
+                    <loc:tpegSimplePointLocationType>nonLinkedPoint</loc:tpegSimplePointLocationType>
+                    <loc:point xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.607338</loc:latitude>
+                            <loc:longitude>2.6555562</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>4.45</lse:kilometerPoint>
+                                <lse:municipality>Palma</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:point>
+                    <loc:_tpegSimplePointExtension>
+                        <loc:extendedTpegSimplePoint>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegSimplePoint>
+                    </loc:_tpegSimplePointExtension>
+                </loc:tpegPointLocation>
+            </sit:locationReference>
+            <sit:complianceOption>mandatory</sit:complianceOption>
+            <sit:forVehiclesWithCharacteristicsOf>
+                <com:vehicleType>anyVehicle</com:vehicleType>
+            </sit:forVehiclesWithCharacteristicsOf>
+            <sit:roadOrCarriagewayOrLaneManagementType>narrowLanes</sit:roadOrCarriagewayOrLaneManagementType>
+        </sit:situationRecord>
+    </sit:situation>
+    <sit:situation id="18801036">
+        <sit:headerInformation>
+            <com:informationStatus>real</com:informationStatus>
+        </sit:headerInformation>
+        <sit:situationRecord xsi:type="sit:RoadOrCarriagewayOrLaneManagement" id="22834494" version="2">
+            <sit:situationRecordCreationReference>TRZ_OB20260507/012812.3049527.0.1</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-06-10T15:05:07.000+02:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-06-10T15:05:07.000+02:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-06-10T15:05:00.000+02:00</com:overallStartTime>
+                    <com:overallEndTime>2027-02-22T18:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage>allLanesCompleteCarriageway</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>Ma-15</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northEastBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.6092</loc:latitude>
+                            <loc:longitude>3.2984407</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>57.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Llorenç des Cardassar</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.604004</loc:latitude>
+                            <loc:longitude>3.2923753</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>56.5</lse:kilometerPoint>
+                                <lse:municipality>Sant Llorenç des Cardassar</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:complianceOption>mandatory</sit:complianceOption>
+            <sit:forVehiclesWithCharacteristicsOf>
+                <com:vehicleType>anyVehicle</com:vehicleType>
+            </sit:forVehiclesWithCharacteristicsOf>
+            <sit:roadOrCarriagewayOrLaneManagementType>carriagewayClosures</sit:roadOrCarriagewayOrLaneManagementType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:RoadOrCarriagewayOrLaneManagement" id="22834495" version="3">
+            <sit:situationRecordCreationReference>TRZ_OB20260507/012812.3049527.2.2</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-06-10T15:05:41.000+02:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-06-10T15:05:41.000+02:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-06-10T15:05:00.000+02:00</com:overallStartTime>
+                    <com:overallEndTime>2027-02-22T18:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage>allLanesCompleteCarriageway</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>Ma-15</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southWestBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.604004</loc:latitude>
+                            <loc:longitude>3.2923753</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>56.5</lse:kilometerPoint>
+                                <lse:municipality>Sant Llorenç des Cardassar</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.609173</loc:latitude>
+                            <loc:longitude>3.2984116</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>57.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Llorenç des Cardassar</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:complianceOption>mandatory</sit:complianceOption>
+            <sit:forVehiclesWithCharacteristicsOf>
+                <com:vehicleType>anyVehicle</com:vehicleType>
+            </sit:forVehiclesWithCharacteristicsOf>
+            <sit:roadOrCarriagewayOrLaneManagementType>carriagewayClosures</sit:roadOrCarriagewayOrLaneManagementType>
+        </sit:situationRecord>
+    </sit:situation>
+    <sit:situation id="25867030">
+        <sit:headerInformation>
+            <com:informationStatus>real</com:informationStatus>
+        </sit:headerInformation>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380608" version="497">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·287</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:23.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:23.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-30</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>eastBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.976353</loc:latitude>
+                            <loc:longitude>1.3234985</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>1.6</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.96754</loc:latitude>
+                            <loc:longitude>1.31066</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380632" version="498">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·288</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:25.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:25.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-30</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southWestBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.96769</loc:latitude>
+                            <loc:longitude>1.31064</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.976353</loc:latitude>
+                            <loc:longitude>1.3235006</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>1.6</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30381388" version="507">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·313</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:45.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:45.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-541</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>westBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.03087</loc:latitude>
+                            <loc:longitude>1.33487</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.053032</loc:latitude>
+                            <loc:longitude>1.436221</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>10.9</lse:kilometerPoint>
+                                <lse:municipality>Sant Joan de Labritja</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380262" version="515">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·273</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:04:02.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:04:02.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:04:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-700</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southEastBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.90375</loc:latitude>
+                            <loc:longitude>1.40736</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Eivissa</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.979156</loc:latitude>
+                            <loc:longitude>1.3066614</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>20.5</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380204" version="513">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·271</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:58.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:58.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-700</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>westBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.979156</loc:latitude>
+                            <loc:longitude>1.3066614</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>20.5</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.90375</loc:latitude>
+                            <loc:longitude>1.40736</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Eivissa</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380456" version="519">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·281</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:04:11.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:04:11.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:04:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-703</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.92176</loc:latitude>
+                            <loc:longitude>1.29339</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Josep de sa Talaia</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.882</loc:latitude>
+                            <loc:longitude>1.27196</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>6.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Josep de sa Talaia</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380835" version="511">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·297</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:54.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:54.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-651</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>westBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.97976</loc:latitude>
+                            <loc:longitude>1.31036</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.02604</loc:latitude>
+                            <loc:longitude>1.3233418</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>7.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380583" version="496">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·286</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:21.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:21.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-30</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>eastBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.976353</loc:latitude>
+                            <loc:longitude>1.3234985</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>1.6</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.96754</loc:latitude>
+                            <loc:longitude>1.31066</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30381026" version="500">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·302</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:29.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:29.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-500</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.03764</loc:latitude>
+                            <loc:longitude>1.3360415</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>11.4</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.96235</loc:latitude>
+                            <loc:longitude>1.39789</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30381055" version="501">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·303</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:31.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:31.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-500</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.03764</loc:latitude>
+                            <loc:longitude>1.3360415</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>11.4</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.96235</loc:latitude>
+                            <loc:longitude>1.39789</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380822" version="510">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·296</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:52.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:52.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-651</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>westBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.97976</loc:latitude>
+                            <loc:longitude>1.31036</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.02604</loc:latitude>
+                            <loc:longitude>1.3233418</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>7.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380238" version="514">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·272</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:04:00.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:04:00.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:04:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-700</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southEastBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.90375</loc:latitude>
+                            <loc:longitude>1.40736</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Eivissa</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.979156</loc:latitude>
+                            <loc:longitude>1.3066614</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>20.5</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380189" version="512">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·270</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:56.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:56.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-700</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>westBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.979156</loc:latitude>
+                            <loc:longitude>1.3066614</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>20.5</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.90375</loc:latitude>
+                            <loc:longitude>1.40736</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Eivissa</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380782" version="509">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·295</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:50.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:50.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-651</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.02604</loc:latitude>
+                            <loc:longitude>1.3233418</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>7.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.97976</loc:latitude>
+                            <loc:longitude>1.31036</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380654" version="499">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·289</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:27.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:27.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-30</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southWestBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.96769</loc:latitude>
+                            <loc:longitude>1.31064</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.976353</loc:latitude>
+                            <loc:longitude>1.3235006</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>1.6</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30381094" version="502">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·304</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:34.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:34.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-500</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.96235</loc:latitude>
+                            <loc:longitude>1.39789</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.03764</loc:latitude>
+                            <loc:longitude>1.3360415</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>11.4</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380400" version="517">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·279</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:04:07.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:04:07.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:04:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-703</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.882</loc:latitude>
+                            <loc:longitude>1.27196</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>6.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Josep de sa Talaia</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.92176</loc:latitude>
+                            <loc:longitude>1.29339</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Josep de sa Talaia</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380361" version="516">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·278</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:04:04.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:04:04.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:04:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-703</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.882</loc:latitude>
+                            <loc:longitude>1.27196</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>6.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Josep de sa Talaia</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.92176</loc:latitude>
+                            <loc:longitude>1.29339</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Josep de sa Talaia</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380749" version="508">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·294</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:47.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:47.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-651</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.02604</loc:latitude>
+                            <loc:longitude>1.3233418</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>7.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.97976</loc:latitude>
+                            <loc:longitude>1.31036</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30380417" version="518">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·280</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:04:09.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:04:09.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:04:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-703</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.92176</loc:latitude>
+                            <loc:longitude>1.29339</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Josep de sa Talaia</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.882</loc:latitude>
+                            <loc:longitude>1.27196</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>6.1</lse:kilometerPoint>
+                                <lse:municipality>Sant Josep de sa Talaia</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30381327" version="505">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·311</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:40.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:40.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-541</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northEastBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.053032</loc:latitude>
+                            <loc:longitude>1.4362206</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>10.9</lse:kilometerPoint>
+                                <lse:municipality>Sant Joan de Labritja</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.03067</loc:latitude>
+                            <loc:longitude>1.33485</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30381352" version="506">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·312</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:43.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:43.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-541</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>westBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.03087</loc:latitude>
+                            <loc:longitude>1.33487</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.053032</loc:latitude>
+                            <loc:longitude>1.436221</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>10.9</lse:kilometerPoint>
+                                <lse:municipality>Sant Joan de Labritja</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30381295" version="504">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·310</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:38.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:38.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="rightHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-541</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>northEastBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.053032</loc:latitude>
+                            <loc:longitude>1.4362206</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>10.9</lse:kilometerPoint>
+                                <lse:municipality>Sant Joan de Labritja</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.03067</loc:latitude>
+                            <loc:longitude>1.33485</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>positive</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+        <sit:situationRecord xsi:type="sit:GeneralObstruction" id="30381103" version="503">
+            <sit:situationRecordCreationReference>REN_OB20260730/023208·305</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-11-28T08:03:36.000+01:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-11-28T08:03:36.000+01:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-28T08:03:00.000+01:00</com:overallStartTime>
+                    <com:overallEndTime>2026-11-28T14:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage _extendedValue="leftHardShoulder">_extended</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>EI-500</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>southBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>38.96235</loc:latitude>
+                            <loc:longitude>1.39789</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>0.0</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.03764</loc:latitude>
+                            <loc:longitude>1.3360415</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Balears, Illes</lse:autonomousCommunity>
+                                <lse:kilometerPoint>11.4</lse:kilometerPoint>
+                                <lse:municipality>Sant Antoni de Portmany</lse:municipality>
+                                <lse:province>Illes Balears</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:obstructionType>obstructionOnTheRoad</sit:obstructionType>
+        </sit:situationRecord>
+    </sit:situation>
+    <sit:situation id="20538192">
+        <sit:headerInformation>
+            <com:informationStatus>real</com:informationStatus>
+        </sit:headerInformation>
+        <sit:situationRecord xsi:type="sit:RoadOrCarriagewayOrLaneManagement" id="24670022" version="2">
+            <sit:situationRecordCreationReference>TRZ_OB20260625/018975.3114059.2.1</sit:situationRecordCreationReference>
+            <sit:situationRecordCreationTime>2026-07-13T17:24:16.000+02:00</sit:situationRecordCreationTime>
+            <sit:situationRecordVersionTime>2026-07-13T17:24:16.000+02:00</sit:situationRecordVersionTime>
+            <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+            <sit:source>
+                <com:sourceIdentification>DGT</com:sourceIdentification>
+            </sit:source>
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-07-13T17:24:00.000+02:00</com:overallStartTime>
+                    <com:overallEndTime>2026-12-31T13:00:00.000+01:00</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:cause>
+                <sit:causeType>roadMaintenance</sit:causeType>
+                <sit:detailedCauseType>
+                    <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                </sit:detailedCauseType>
+            </sit:cause>
+            <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+                <loc:supplementaryPositionalDescription>
+                    <loc:infrastructureDescriptor>onBridge</loc:infrastructureDescriptor>
+                    <loc:carriageway>
+                        <loc:carriageway>unspecifiedCarriageway</loc:carriageway>
+                        <loc:lane>
+                            <loc:laneUsage>rightLane</loc:laneUsage>
+                        </loc:lane>
+                    </loc:carriageway>
+                    <loc:roadInformation>
+                        <loc:roadName>A-3</loc:roadName>
+                    </loc:roadInformation>
+                </loc:supplementaryPositionalDescription>
+                <loc:tpegLinearLocation>
+                    <loc:tpegDirection>westBound</loc:tpegDirection>
+                    <loc:tpegLinearLocationType>segment</loc:tpegLinearLocationType>
+                    <loc:to xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.43276</loc:latitude>
+                            <loc:longitude>-0.8196018</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Comunitat Valenciana</lse:autonomousCommunity>
+                                <lse:kilometerPoint>315.0</lse:kilometerPoint>
+                                <lse:municipality>Buñol</lse:municipality>
+                                <lse:province>València/Valencia</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:to>
+                    <loc:from xsi:type="loc:TpegNonJunctionPoint">
+                        <loc:pointCoordinates>
+                            <loc:latitude>39.432476</loc:latitude>
+                            <loc:longitude>-0.787561</loc:longitude>
+                        </loc:pointCoordinates>
+                        <loc:_tpegNonJunctionPointExtension>
+                            <loc:extendedTpegNonJunctionPoint>
+                                <lse:autonomousCommunity>Comunitat Valenciana</lse:autonomousCommunity>
+                                <lse:kilometerPoint>318.0</lse:kilometerPoint>
+                                <lse:municipality>Buñol</lse:municipality>
+                                <lse:province>València/Valencia</lse:province>
+                            </loc:extendedTpegNonJunctionPoint>
+                        </loc:_tpegNonJunctionPointExtension>
+                    </loc:from>
+                    <loc:_tpegLinearLocationExtension>
+                        <loc:extendedTpegLinearLocation>
+                            <lse:tpegDirectionRoad>negative</lse:tpegDirectionRoad>
+                        </loc:extendedTpegLinearLocation>
+                    </loc:_tpegLinearLocationExtension>
+                </loc:tpegLinearLocation>
+            </sit:locationReference>
+            <sit:complianceOption>mandatory</sit:complianceOption>
+            <sit:forVehiclesWithCharacteristicsOf>
+                <com:vehicleType>anyVehicle</com:vehicleType>
+            </sit:forVehiclesWithCharacteristicsOf>
+            <sit:roadOrCarriagewayOrLaneManagementType>laneClosures</sit:roadOrCarriagewayOrLaneManagementType>
+        </sit:situationRecord>
+    </sit:situation>
+</d2:payload>

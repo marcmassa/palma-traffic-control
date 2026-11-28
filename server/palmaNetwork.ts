@@ -1731,8 +1731,9 @@ function createBaseSegments(): CorridorSegment[] {
       toPhaseIndex: 0,
       path: [
         { lat: 39.693, lng: 2.681 },
-        { lat: 39.655, lng: 2.668 },
-        { lat: 39.622, lng: 2.656 },
+        // Vias on the southbound Ma-11 carriageway (Routes API returns no route off it)
+        { lat: 39.6579, lng: 2.6728 },
+        { lat: 39.6203, lng: 2.6606 },
         { lat: 39.5912, lng: 2.6425 },
       ],
       capacityVehPerMin: 48,
@@ -2104,3 +2105,26 @@ export function createInitialPanels(): DynamicMessagePanel[] {
     },
   ];
 }
+
+/**
+ * Flow-model overrides of the heuristic seeding (FEAT-002, `server/network/seed.ts`).
+ * `lanes` per corridor id; `exitShare` (local exit share) per `${nodeId}:${phaseIndex}`.
+ */
+export const NETWORK_FLOW_OVERRIDES: {
+  lanes: Record<string, number>;
+  exitShare: Record<string, number>;
+} = {
+  lanes: {
+    // Avingudes ring: three lanes per direction between Plaça d’Espanya and Porta des Camp.
+    'seg-portacamp-espanya': 3,
+    'seg-espanya-portacamp': 3,
+  },
+  exitShare: {
+    // Passeig Marítim at Porto Pi: most traffic continues along the seafront or the Ma-20.
+    'pm-porto-pi:0': 0.2,
+    // Avingudes ring: Plaça d’Espanya ↔ Porta des Camp would otherwise recirculate
+    // 65 % of each other's discharge and lock the centre even at night.
+    'pm-espanya:0': 0.6,
+    'pm-porta-camp:0': 0.6,
+  },
+};

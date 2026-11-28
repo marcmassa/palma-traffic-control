@@ -9,7 +9,22 @@ import type {
   LiveSpeed,
   MapScope,
 } from '../../../shared/types';
-import { clusterNodes } from '../mapClustering';
+import {
+  clampK,
+  fitView,
+  groupUrbanSignals,
+  K_LABELS,
+  K_STREET_NAMES,
+  K_URBAN,
+  type LabelCandidate,
+  placeLabels,
+  project,
+  type Rect,
+  VIEW_H,
+  VIEW_W,
+  type View,
+  zoomAt as zoomViewAt,
+} from '../mapLayout';
 
 interface PalmaSimulationMapProps {
   scope: MapScope;
@@ -21,71 +36,6 @@ interface PalmaSimulationMapProps {
   onSelectIntersection: (id: string) => void;
   onSelectPanel: (panelId: string) => void;
   showCorridors: boolean;
-}
-
-const VIEW_W = 1000;
-const VIEW_H = 680;
-
-/**
- * One continuous projection for the whole island (equirectangular, longitude
- * corrected by cos(lat)) so the user can zoom smoothly from Mallorca to a street.
- */
-const WORLD = { minLat: 39.2, maxLat: 40.02, minLng: 2.28, maxLng: 3.55 };
-const COS_LAT = Math.cos((39.6 * Math.PI) / 180);
-const WORLD_SCALE = Math.min(
-  VIEW_W / ((WORLD.maxLng - WORLD.minLng) * COS_LAT),
-  VIEW_H / (WORLD.maxLat - WORLD.minLat)
-);
-const WORLD_OFFSET_X = (VIEW_W - (WORLD.maxLng - WORLD.minLng) * COS_LAT * WORLD_SCALE) / 2;
-const WORLD_OFFSET_Y = (VIEW_H - (WORLD.maxLat - WORLD.minLat) * WORLD_SCALE) / 2;
-
-function project(pt: LatLng): { x: number; y: number } {
-  return {
-    x: WORLD_OFFSET_X + (pt.lng - WORLD.minLng) * COS_LAT * WORLD_SCALE,
-    y: WORLD_OFFSET_Y + (WORLD.maxLat - pt.lat) * WORLD_SCALE,
-  };
-}
-
-const SCOPE_BOUNDS: Record<MapScope, { minLat: number; maxLat: number; minLng: number; maxLng: number }> = {
-  mallorca: { minLat: 39.26, maxLat: 39.97, minLng: 2.33, maxLng: 3.48 },
-  palma: { minLat: 39.548, maxLat: 39.598, minLng: 2.612, maxLng: 2.695 },
-};
-
-const MIN_K = 0.8;
-const MAX_K = 90;
-/** Level-of-detail thresholds (k = zoom factor over the island view). */
-const K_URBAN = 6; // urban signals, corridors and panels appear
-const K_LABELS = 14; // node badges and speed pills for every node
-const K_STREET_NAMES = 22; // street names drawn along corridors
-const CLUSTER_RADIUS_PX = 30;
-
-interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-}
-
-interface View {
-  k: number;
-  tx: number;
-  ty: number;
-}
-
-function fitView(scope: MapScope): View {
-  const b = SCOPE_BOUNDS[scope];
-  const a = project({ lat: b.maxLat, lng: b.minLng });
-  const c = project({ lat: b.minLat, lng: b.maxLng });
-  const k = Math.min(VIEW_W / (c.x - a.x), VIEW_H / (c.y - a.y)) * 0.94;
-  return { k, tx: VIEW_W / 2 - k * ((a.x + c.x) / 2), ty: VIEW_H / 2 - k * ((a.y + c.y) / 2) };
-}
-
-function clampK(k: number): number {
-  return Math.max(MIN_K, Math.min(MAX_K, k));
 }
 
 function loadColor(loadPct: number): string {
@@ -200,11 +150,7 @@ export function PalmaSimulationMap({
   }, []);
 
   const zoomAt = useCallback((factor: number, anchor = { x: VIEW_W / 2, y: VIEW_H / 2 }) => {
-    setView((v) => {
-      const k = clampK(v.k * factor);
-      const r = k / v.k;
-      return { k, tx: anchor.x - (anchor.x - v.tx) * r, ty: anchor.y - (anchor.y - v.ty) * r };
-    });
+    setView((v) => zoomViewAt(v, factor, anchor));
   }, []);
 
   const zoomToPoints = useCallback((pts: LatLng[], minK: number) => {
@@ -270,9 +216,7 @@ export function PalmaSimulationMap({
   const nodeGroups = useMemo(() => {
     const urban = intersections.filter((n) => n.kind === 'urban-signal');
     const gateways = intersections.filter((n) => n.kind === 'island-gateway');
-    const urbanGroups = showUrban
-      ? urban.map((n) => ({ id: n.id, members: [n], lat: n.lat, lng: n.lng }))
-      : clusterNodes(urban, CLUSTER_RADIUS_PX / (k * WORLD_SCALE * COS_LAT));
+    const urbanGroups = groupUrbanSignals(urban, k);
     return [...urbanGroups, ...gateways.map((n) => ({ id: n.id, members: [n], lat: n.lat, lng: n.lng }))];
   }, [intersections, showUrban, k]);
 
@@ -340,43 +284,37 @@ export function PalmaSimulationMap({
   // Screen-space label placement: markers are reserved first, then labels by
   // priority (selected > critical > most saturated); losers are hidden or compacted.
   const layout = (() => {
-    const placed: Rect[] = [];
-    const tryPlace = (r: Rect, force = false) => {
-      if (!force && placed.some((o) => overlaps(o, r))) return false;
-      placed.push(r);
-      return true;
-    };
-    for (const g of nodeGroups) {
+    const markers: Rect[] = nodeGroups.map((g) => {
       const p = toScreen(g);
       const r = g.members.length > 1 ? 22 : nodeRadius(g.members[0]) + 2;
-      placed.push({ x: p.x - r, y: p.y - r, w: r * 2, h: r * 2 });
-    }
+      return { x: p.x - r, y: p.y - r, w: r * 2, h: r * 2 };
+    });
+    const candidates: LabelCandidate[] = [];
     const priority = (n: IntersectionNode) =>
       (n.id === selectedId ? 1000 : 0) + (n.isBottleneck ? 200 : 0) + n.saturationPct;
-    const badges = new Set<string>();
     const singles = nodeGroups.filter((g) => g.members.length === 1).map((g) => g.members[0]);
     for (const node of singles.filter(wantsBadge).sort((a, b) => priority(b) - priority(a))) {
       const p = toScreen(node);
       const rect = { x: p.x - 46, y: p.y + nodeRadius(node) + 4, w: 92, h: 18 };
-      if (tryPlace(rect, node.id === selectedId)) badges.add(node.id);
+      candidates.push({ id: `node:${node.id}`, rect, force: node.id === selectedId });
     }
-    const fullPanels = new Set<string>();
     const panelRank = (pn: DynamicMessagePanel) => (pn.id === selectedPanelId ? 1000 : 0) + pn.diversionPct;
     for (const panel of [...visiblePanels].sort((a, b) => panelRank(b) - panelRank(a))) {
       const p = toScreen(panel);
-      if (tryPlace({ x: p.x - 35, y: p.y - 12, w: 70, h: 23 }, panel.id === selectedPanelId)) {
-        fullPanels.add(panel.id);
-      }
+      const rect = { x: p.x - 35, y: p.y - 12, w: 70, h: 23 };
+      candidates.push({ id: `panel:${panel.id}`, rect, force: panel.id === selectedPanelId });
     }
-    const pills = new Set<string>();
     if (showCorridors) {
       for (const seg of [...visibleSegments].sort((a, b) => b.currentLoadPct - a.currentLoadPct)) {
         if (seg.scope === 'urban' && k < K_LABELS) continue;
         const mid = toScreen(seg.path[Math.floor(seg.path.length / 2)]);
-        if (tryPlace({ x: mid.x - 25, y: mid.y - 9, w: 50, h: 17 })) pills.add(seg.id);
+        candidates.push({ id: `seg:${seg.id}`, rect: { x: mid.x - 25, y: mid.y - 9, w: 50, h: 17 } });
       }
     }
-    return { badges, fullPanels, pills };
+    const kept = placeLabels(markers, candidates);
+    const idsWith = (prefix: string) =>
+      new Set([...kept].filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length)));
+    return { badges: idsWith('node:'), fullPanels: idsWith('panel:'), pills: idsWith('seg:') };
   })();
 
   const islandD = `${pathD(MALLORCA_OUTLINE)} Z`;

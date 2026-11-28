@@ -1,0 +1,24 @@
+[
+  {
+    "idema": "B278",
+    "lon": 2.73639,
+    "lat": 39.55917,
+    "alt": 4.0,
+    "ubi": "PALMA DE MALLORCA/SON SAN JUAN",
+    "fint": "2026-11-28T10:00:00+0000",
+    "prec": 0.0,
+    "ta": 17.2,
+    "hr": 71.0
+  },
+  {
+    "idema": "B278",
+    "lon": 2.73639,
+    "lat": 39.55917,
+    "alt": 4.0,
+    "ubi": "PALMA DE MALLORCA/SON SAN JUAN",
+    "fint": "2026-11-28T11:00:00+0000",
+    "prec": 2.4,
+    "ta": 16.1,
+    "hr": 88.0
+  }
+]

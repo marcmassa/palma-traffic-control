@@ -1,0 +1,879 @@
+{
+ "incidents": [
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTR45226079700007000",
+    "iconCategory": 8,
+    "magnitudeOfDelay": 4,
+    "startTime": "2025-10-16T14:58:00Z",
+    "endTime": null,
+    "from": "Calle Nigul",
+    "to": "Avenida de Joan Miró",
+    "length": 42.1043,
+    "delay": null,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 401,
+      "description": "Cerrado",
+      "iconCategory": 8
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.625942934,
+      39.562765375
+     ],
+     [
+      2.6259268407,
+      39.5628042752
+     ],
+     [
+      2.625917453,
+      39.5628673427
+     ],
+     [
+      2.6259080653,
+      39.5628914453
+     ],
+     [
+      2.6258691732,
+      39.562958519
+     ],
+     [
+      2.6258302812,
+      39.5629947052
+     ],
+     [
+      2.6256934885,
+      39.5630684991
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTR45208767056004001",
+    "iconCategory": 14,
+    "magnitudeOfDelay": 0,
+    "startTime": "2026-11-28T11:39:45Z",
+    "endTime": null,
+    "from": "salida [7]",
+    "to": "Circunvalación de Palma",
+    "length": 5.6464781924,
+    "delay": null,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 211,
+      "description": "Vehículo averiado",
+      "iconCategory": 14
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6287458424,
+      39.5848345966
+     ],
+     [
+      2.6288088743,
+      39.5848493895
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTR45205881832004001",
+    "iconCategory": 14,
+    "magnitudeOfDelay": 0,
+    "startTime": "2026-11-28T10:59:45Z",
+    "endTime": null,
+    "from": "Camino de Ca l'Ardiaca",
+    "to": "Calle de Joan Mascaró i Fornés / Camino de los Reyes",
+    "length": 33.2166143846,
+    "delay": null,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 211,
+      "description": "Vehículo averiado",
+      "iconCategory": 14
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6429253404,
+      39.5946018727
+     ],
+     [
+      2.6427737956,
+      39.5948768263
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTL45217423640032003",
+    "iconCategory": 6,
+    "magnitudeOfDelay": 1,
+    "startTime": "2026-11-28T11:32:15Z",
+    "endTime": "2026-11-28T11:58:15Z",
+    "from": "Carretera a Valldemossa (PM-20)",
+    "to": "PM-27/Palma de Mallorca (PM-20)",
+    "length": 841.4440673571,
+    "delay": 29,
+    "roadNumbers": [
+     "Ma-20"
+    ],
+    "events": [
+     {
+      "code": 115,
+      "description": "Tráfico lento",
+      "iconCategory": 6
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6568808739,
+      39.5954333828
+     ],
+     [
+      2.6568942849,
+      39.5954239529
+     ],
+     [
+      2.6570686285,
+      39.5952817947
+     ],
+     [
+      2.6573247795,
+      39.595049794
+     ],
+     [
+      2.6574964408,
+      39.5948808308
+     ],
+     [
+      2.6576359157,
+      39.5947493932
+     ],
+     [
+      2.657794166,
+      39.594591151
+     ],
+     [
+      2.6578545157,
+      39.5945308251
+     ],
+     [
+      2.6580583636,
+      39.5943269181
+     ],
+     [
+      2.6582702581,
+      39.5941109968
+     ],
+     [
+      2.6583359723,
+      39.5940453096
+     ],
+     [
+      2.6584499661,
+      39.5939353141
+     ],
+     [
+      2.658589441,
+      39.5937985783
+     ],
+     [
+      2.6586310153,
+      39.5937583391
+     ],
+     [
+      2.6586632018,
+      39.5937261089
+     ],
+     [
+      2.658923376,
+      39.5934726592
+     ],
+     [
+      2.6590199356,
+      39.5933854629
+     ],
+     [
+      2.6603717689,
+      39.5920550932
+     ],
+     [
+      2.6606104855,
+      39.5918405213
+     ],
+     [
+      2.6606735174,
+      39.5917774802
+     ],
+     [
+      2.6607016806,
+      39.5917533876
+     ],
+     [
+      2.6607311849,
+      39.591727874
+     ],
+     [
+      2.6608237211,
+      39.5916501059
+     ],
+     [
+      2.6614956145,
+      39.5910412641
+     ],
+     [
+      2.6615130488,
+      39.5910251161
+     ],
+     [
+      2.6631290798,
+      39.5895995551
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTL45228965304023000",
+    "iconCategory": 6,
+    "magnitudeOfDelay": 2,
+    "startTime": "2026-11-28T11:28:45Z",
+    "endTime": "2026-11-28T12:02:15Z",
+    "from": "Calle de Lluís Martí / Calle de Nicolau Calafat",
+    "to": "Plaza de Pere Garau / Calle de Pere Llobera",
+    "length": 376.2436723993,
+    "delay": 268,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 108,
+      "description": "Tráfico en cola",
+      "iconCategory": 6
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6686799113,
+      39.5725272975
+     ],
+     [
+      2.6671309356,
+      39.5733051243
+     ],
+     [
+      2.6668506448,
+      39.5734338891
+     ],
+     [
+      2.6665797417,
+      39.5735733785
+     ],
+     [
+      2.6662726287,
+      39.5737343176
+     ],
+     [
+      2.6651541476,
+      39.574293499
+     ],
+     [
+      2.6650629525,
+      39.5743632752
+     ],
+     [
+      2.6650428359,
+      39.5744035257
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTR45220309032011001",
+    "iconCategory": 14,
+    "magnitudeOfDelay": 0,
+    "startTime": "2026-11-28T11:09:45Z",
+    "endTime": null,
+    "from": "Calle de Aragó",
+    "to": "Circunvalación de Palma",
+    "length": 56.7080278918,
+    "delay": null,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 211,
+      "description": "Vehículo averiado",
+      "iconCategory": 14
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6690755372,
+      39.5853576432
+     ],
+     [
+      2.6689306979,
+      39.5854488545
+     ],
+     [
+      2.6685297076,
+      39.5856446485
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTR45237621456015000",
+    "iconCategory": 8,
+    "magnitudeOfDelay": 4,
+    "startTime": "2026-11-27T17:09:45Z",
+    "endTime": null,
+    "from": "Calle de la Sirena / Calle del Marquès de la Romana",
+    "to": "Calle de Joan Maragall / Calle de Llucmajor",
+    "length": 126.951980613,
+    "delay": null,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 401,
+      "description": "Cerrado",
+      "iconCategory": 8
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6708136086,
+      39.5604345508
+     ],
+     [
+      2.6708860282,
+      39.5614538033
+     ],
+     [
+      2.670895416,
+      39.5615745126
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTL45226079984011002",
+    "iconCategory": 6,
+    "magnitudeOfDelay": 3,
+    "startTime": "2026-11-28T11:14:15Z",
+    "endTime": "2026-11-28T12:00:15Z",
+    "from": "salida [3A]",
+    "to": "Calle de Aragó",
+    "length": 172.0198730588,
+    "delay": 108,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 101,
+      "description": "Tráfico parado",
+      "iconCategory": 6
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6710563485,
+      39.5831327463
+     ],
+     [
+      2.6710603718,
+      39.5830844906
+     ],
+     [
+      2.6710550074,
+      39.5830281598
+     ],
+     [
+      2.6710281853,
+      39.5829450202
+     ],
+     [
+      2.670998681,
+      39.5829020615
+     ],
+     [
+      2.6709410135,
+      39.5828390122
+     ],
+     [
+      2.6709034626,
+      39.5828095548
+     ],
+     [
+      2.6708042209,
+      39.5827625908
+     ],
+     [
+      2.670703638,
+      39.5827330687
+     ],
+     [
+      2.6705574576,
+      39.58271834
+     ],
+     [
+      2.6704421227,
+      39.5827330687
+     ],
+     [
+      2.6703254466,
+      39.5827786761
+     ],
+     [
+      2.6702127938,
+      39.5828605239
+     ],
+     [
+      2.669869471,
+      39.5831904336
+     ],
+     [
+      2.6698131446,
+      39.5832346841
+     ],
+     [
+      2.6697420661,
+      39.583244051
+     ],
+     [
+      2.6696964686,
+      39.5832829398
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTR45237621572004000",
+    "iconCategory": 9,
+    "magnitudeOfDelay": 0,
+    "startTime": "2026-11-19T17:24:45Z",
+    "endTime": null,
+    "from": "Calle de Bartomeu Cladera / Calle de Santueri",
+    "to": "Calle de Joan Maragall / Calle de Bartomeu Barceló i Mir",
+    "length": 34.0792057889,
+    "delay": null,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 701,
+      "description": "Obras",
+      "iconCategory": 9
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6715874259,
+      39.561308926
+     ],
+     [
+      2.6712119166,
+      39.5614095388
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTR45231850728018001",
+    "iconCategory": 14,
+    "magnitudeOfDelay": 0,
+    "startTime": "2026-11-28T11:24:45Z",
+    "endTime": null,
+    "from": "salida [1A]",
+    "to": "Calle de Manacor",
+    "length": 234.9832964709,
+    "delay": null,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 211,
+      "description": "Vehículo averiado",
+      "iconCategory": 14
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6763644402,
+      39.5735746707
+     ],
+     [
+      2.6763630991,
+      39.5735116776
+     ],
+     [
+      2.6763295714,
+      39.5730262086
+     ],
+     [
+      2.676298726,
+      39.5719680373
+     ],
+     [
+      2.6762866561,
+      39.5714624637
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTL45231850792010000",
+    "iconCategory": 6,
+    "magnitudeOfDelay": 3,
+    "startTime": "2026-11-28T10:21:15Z",
+    "endTime": "2026-11-28T12:44:15Z",
+    "from": "Calle Son Malferit / Calle del Hort de les Ànimes",
+    "to": "Calle de Manacor",
+    "length": 61.7571795384,
+    "delay": 78,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 101,
+      "description": "Tráfico parado",
+      "iconCategory": 6
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6768512611,
+      39.5700623449
+     ],
+     [
+      2.6767158095,
+      39.5704378663
+     ],
+     [
+      2.676670212,
+      39.5705330386
+     ],
+     [
+      2.6766246144,
+      39.5705867305
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTL45234736200019002",
+    "iconCategory": 6,
+    "magnitudeOfDelay": 3,
+    "startTime": "2026-11-28T11:30:15Z",
+    "endTime": "2026-11-28T12:00:15Z",
+    "from": "Palma",
+    "to": "Autovía MA-15",
+    "length": 276.8037033143,
+    "delay": 137,
+    "roadNumbers": [
+     "Ma-3011",
+     "Ma-3018"
+    ],
+    "events": [
+     {
+      "code": 101,
+      "description": "Tráfico parado",
+      "iconCategory": 6
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6854691987,
+      39.5730959215
+     ],
+     [
+      2.6855322306,
+      39.5727901276
+     ],
+     [
+      2.6856395189,
+      39.5723838001
+     ],
+     [
+      2.6857253496,
+      39.5720874361
+     ],
+     [
+      2.6857494895,
+      39.5719385752
+     ],
+     [
+      2.6857696061,
+      39.5717843513
+     ],
+     [
+      2.6857870404,
+      39.5716569404
+     ],
+     [
+      2.6858312969,
+      39.5713203209
+     ],
+     [
+      2.6858514135,
+      39.5709783372
+     ],
+     [
+      2.6858272736,
+      39.5708831009
+     ],
+     [
+      2.6858017926,
+      39.5707771391
+     ],
+     [
+      2.6857253496,
+      39.5706470772
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTL45234736128014000",
+    "iconCategory": 6,
+    "magnitudeOfDelay": 3,
+    "startTime": "2026-11-28T11:38:45Z",
+    "endTime": "2026-11-28T12:00:15Z",
+    "from": "Palma",
+    "to": "Autovía MA-15",
+    "length": 204.3770114383,
+    "delay": 170,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 101,
+      "description": "Tráfico parado",
+      "iconCategory": 6
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6862470393,
+      39.5683939891
+     ],
+     [
+      2.6862322871,
+      39.5687494251
+     ],
+     [
+      2.6862416749,
+      39.5691101574
+     ],
+     [
+      2.6862215583,
+      39.5694615191
+     ],
+     [
+      2.6862001006,
+      39.5696130991
+     ],
+     [
+      2.6861746196,
+      39.5697471688
+     ],
+     [
+      2.6861692552,
+      39.5697807024
+     ],
+     [
+      2.6861370687,
+      39.5700261624
+     ],
+     [
+      2.6861236577,
+      39.570227298
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "TTI-08434013-6d23-4d8a-aa0c-5c66fa3a8252-TTL45240507064022000",
+    "iconCategory": 6,
+    "magnitudeOfDelay": 3,
+    "startTime": "2026-11-28T11:30:45Z",
+    "endTime": "2026-11-28T12:00:15Z",
+    "from": "Palma",
+    "to": "Palma",
+    "length": 301.5650514729,
+    "delay": 89,
+    "roadNumbers": [],
+    "events": [
+     {
+      "code": 101,
+      "description": "Tráfico parado",
+      "iconCategory": 6
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      2.6870181744,
+      39.5639898179
+     ],
+     [
+      2.6869792823,
+      39.5640528843
+     ],
+     [
+      2.6869524603,
+      39.5641105228
+     ],
+     [
+      2.6869390492,
+      39.5641601487
+     ],
+     [
+      2.6869323437,
+      39.5642070607
+     ],
+     [
+      2.6869296615,
+      39.5642177871
+     ],
+     [
+      2.686922956,
+      39.5642794963
+     ],
+     [
+      2.6869041805,
+      39.5648749392
+     ],
+     [
+      2.6869001572,
+      39.564940654
+     ],
+     [
+      2.6868880872,
+      39.5651310782
+     ],
+     [
+      2.6868786995,
+      39.5652785967
+     ],
+     [
+      2.686871994,
+      39.565348382
+     ],
+     [
+      2.6868639474,
+      39.5654127395
+     ],
+     [
+      2.6868505363,
+      39.5654931863
+     ],
+     [
+      2.6868357842,
+      39.5655521805
+     ],
+     [
+      2.6868143265,
+      39.565628621
+     ],
+     [
+      2.6867875044,
+      39.5657117813
+     ],
+     [
+      2.6867767756,
+      39.5657399537
+     ],
+     [
+      2.6866909449,
+      39.5659370957
+     ],
+     [
+      2.6865796332,
+      39.5661905815
+     ],
+     [
+      2.6865085547,
+      39.5663220087
+     ],
+     [
+      2.6864629571,
+      39.5664038113
+     ],
+     [
+      2.68633287,
+      39.5666156836
+     ]
+    ]
+   }
+  }
+ ]
+}
