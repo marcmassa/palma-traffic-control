@@ -1,4 +1,6 @@
 import type {
+  AdvisoryTrigger,
+  CitizenAdvisory,
   ControlMode,
   CorridorSegment,
   DynamicMessagePanel,
@@ -15,22 +17,82 @@ import {
   createInitialPanels,
   createInitialSegments,
   GREEN_WAVE_PRESETS,
+  NETWORK_FLOW_OVERRIDES,
   SCENARIO_PROFILES,
 } from './palmaNetwork.js';
+import { pointAlongPath } from '../shared/citizen.js';
 import type { GoogleSegmentLive } from './googleRoutes.js';
+import { panelMovementOverrides } from './network/diversion.js';
+import {
+  CONSERVATION_TOLERANCE,
+  countNetwork,
+  linkLoadPct,
+  linkVehicles,
+  phaseQueue,
+  stepFlow,
+} from './network/flow.js';
+import { buildGraph, phaseKey, type RoadGraph } from './network/graph.js';
+import { DEFAULT_SEED, SeededRng } from './network/rng.js';
+import { seedNetwork, type SeedInput } from './network/seed.js';
 
 const AMBER_DURATION_SEC = 3;
-const MAX_PHASE_QUEUE = 85;
+/** Metrics window of the flow model: the last 60 one-second steps (R11, R14). */
+const WINDOW_SLOTS = 60;
 const HISTORY_LIMIT = 40;
 const EVENT_LIMIT = 30;
+/** A node raises a citizen advisory at this saturation and keeps it while it stays a bottleneck. */
+const BOTTLENECK_ADVISORY_SATURATION_PCT = 85;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function nowTimeLabel(): string {
-  const now = new Date();
-  return now.toTimeString().slice(0, 8);
+function roundPoint(pt: LatLng): LatLng {
+  return { lat: Number(pt.lat.toFixed(5)), lng: Number(pt.lng.toFixed(5)) };
+}
+
+/** Road label without operator codes such as "(PM-03)". */
+function citizenLabel(label: string): string {
+  return label.replace(/\s*\(PM-\d+\)/g, '').trim();
+}
+
+function sum(values: readonly number[] | undefined): number {
+  let total = 0;
+  if (values) for (const v of values) total += v;
+  return total;
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+export interface EngineOptions {
+  /** PRNG seed of the demand wave (R15). */
+  seed?: number;
+  /** Network to simulate instead of the bundled Palma network (tests, FEAT-007 stress). */
+  network?: SeedInput;
+  /** Wall clock for event timestamps and advisories (inject a fixed one for determinism). */
+  now?: () => number;
+  /** Throw on a conservation drift (default outside production) instead of logging it once. */
+  strictConservation?: boolean;
+}
+
+/** Per-step samples of the last WINDOW_SLOTS steps (ring buffers, index `idx`). */
+interface MetricsWindow {
+  idx: number;
+  dt: number[];
+  exited: number[];
+  diverted: number[];
+  discharged: number[];
+  queuedVehSec: number[];
+  nodeDischarged: Map<string, number[]>;
+  nodeQueuedVehSec: Map<string, number[]>;
+  linkIn: Map<string, number[]>;
+  linkOut: Map<string, number[]>;
+}
+
+function emptySlots(): number[] {
+  return new Array<number>(WINDOW_SLOTS).fill(0);
 }
 
 export class PalmaTrafficEngine {
@@ -55,13 +117,66 @@ export class PalmaTrafficEngine {
   private lastThroughputVehPerHour = 6840;
   private lastDivertedVehPerHour = 0;
   private baselineAvgWait = 44;
+  /** Who last moved each panel's diversion percentage. */
+  private diversionTriggers = new Map<string, AdvisoryTrigger>();
+  /** Active advisories by key (`diversion:<panel>`, `bottleneck:<node>`, `live-jam:<segment>`). */
+  private activeAdvisories = new Map<string, { sinceMs: number; sinceTick: number }>();
+  private readonly now: () => number;
+  /** Flow model (FEAT-002): directed graph with vehicles on links and in queues. */
+  private graph: RoadGraph;
+  private rng: SeededRng;
+  private segmentById: Map<string, CorridorSegment>;
+  private totals = { entered: 0, exited: 0 };
+  private window: MetricsWindow;
+  private networkAvgWaitSec = 0;
+  private eventSeq = 0;
+  private readonly strictConservation: boolean;
+  private conservationWarned = false;
 
-  constructor(serverHasGoogleKey = false) {
+  constructor(serverHasGoogleKey = false, nowOrOptions: (() => number) | EngineOptions = Date.now) {
+    const options: EngineOptions =
+      typeof nowOrOptions === 'function' ? { now: nowOrOptions } : nowOrOptions;
+    this.now = options.now ?? Date.now;
     this.serverHasGoogleKey = serverHasGoogleKey;
-    this.intersections = createInitialIntersections();
-    this.segments = createInitialSegments();
+    const network = options.network;
+    this.intersections = network ? structuredClone(network.intersections) : createInitialIntersections();
+    this.segments = network ? structuredClone(network.segments) : createInitialSegments();
     this.schematicPaths = new Map(this.segments.map((seg) => [seg.id, structuredClone(seg.path)]));
-    this.panels = createInitialPanels();
+    this.panels = network ? structuredClone(network.panels ?? []) : createInitialPanels();
+    this.segmentById = new Map(this.segments.map((seg) => [seg.id, seg]));
+
+    this.graph = buildGraph(
+      seedNetwork({
+        intersections: this.intersections,
+        segments: this.segments,
+        panels: this.panels,
+        overrides: network ? network.overrides : NETWORK_FLOW_OVERRIDES,
+      })
+    );
+    for (const seg of this.segments) {
+      const link = this.graph.links.get(seg.id);
+      if (!link) continue;
+      seg.lengthMeters = Math.round(link.lengthMeters);
+      seg.lanes = link.lanes;
+      seg.storageVeh = Math.round(link.storageVeh);
+      seg.freeFlowTimeSec = Math.round(link.freeFlowSec);
+    }
+    this.rng = new SeededRng(options.seed ?? DEFAULT_SEED);
+    this.strictConservation = options.strictConservation ?? process.env.NODE_ENV !== 'production';
+    // Vehicles already queued at start count as entered (R6).
+    this.totals.entered = countNetwork(this.graph).inNetwork;
+    this.window = {
+      idx: 0,
+      dt: emptySlots(),
+      exited: emptySlots(),
+      diverted: emptySlots(),
+      discharged: emptySlots(),
+      queuedVehSec: emptySlots(),
+      nodeDischarged: new Map(this.intersections.map((n) => [n.id, emptySlots()])),
+      nodeQueuedVehSec: new Map(this.intersections.map((n) => [n.id, emptySlots()])),
+      linkIn: new Map(this.segments.map((s) => [s.id, emptySlots()])),
+      linkOut: new Map(this.segments.map((s) => [s.id, emptySlots()])),
+    };
     this.recomputeMetrics(6840, 0);
     this.pushHistoryPoint();
     this.addEvent(
@@ -90,18 +205,87 @@ export class PalmaTrafficEngine {
       segments: structuredClone(this.segments),
       panels: structuredClone(this.panels),
       events: structuredClone(this.events),
+      totals: this.getTotals(),
+      originQueues: this.getOriginQueues(),
+      advisories: this.buildAdvisories(),
     };
   }
 
   public step(seconds = 1): void {
-    if (this.paused) return;
+    if (this.paused || !(seconds > 0)) return;
 
-    const profile = SCENARIO_PROFILES[this.scenario];
-    const dtMin = seconds / 60;
-    let dischargedThisStep = 0;
-    let divertedThisStep = 0;
+    // PMV panels with autoBalance move diversionPct smoothly (once per call, as in FEAT-001)
+    for (const panel of this.panels) {
+      if (panel.autoBalance) {
+        const target = panel.recommendedDiversionPct;
+        const before = panel.diversionPct;
+        if (panel.diversionPct < target) {
+          panel.diversionPct = Math.min(target, panel.diversionPct + 5);
+        } else if (panel.diversionPct > target) {
+          panel.diversionPct = Math.max(target, panel.diversionPct - 5);
+        }
+        if (panel.diversionPct !== before) {
+          this.diversionTriggers.set(panel.id, 'auto');
+        }
+        panel.activeMessage = this.buildPanelMessage(panel);
+      }
+    }
 
-    // 1. Advance signal timers and adaptive logic
+    // Signals and flow advance in steps of at most one simulated second.
+    let remaining = seconds;
+    while (remaining > 1e-9) {
+      const dt = Math.min(1, remaining);
+      this.advanceSignals(dt);
+      this.advanceFlow(dt);
+      remaining -= dt;
+    }
+
+    this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+    if (this.tick % 2 === 0) {
+      this.pushHistoryPoint();
+    }
+  }
+
+  /** Deep copy whose stepping and commands never touch this engine (R16). */
+  public clone(): PalmaTrafficEngine {
+    const copy = Object.create(PalmaTrafficEngine.prototype) as PalmaTrafficEngine;
+    const self = this as unknown as Record<string, unknown>;
+    const data: Record<string, unknown> = {};
+    for (const key of Object.keys(self)) {
+      const value = self[key];
+      if (typeof value !== 'function' && !(value instanceof SeededRng)) data[key] = value;
+    }
+    // One structuredClone call keeps shared references (graph nodes = intersections).
+    const cloned = structuredClone(data);
+    for (const key of Object.keys(self)) {
+      const value = self[key];
+      if (typeof value === 'function') cloned[key] = value;
+      else if (value instanceof SeededRng) cloned[key] = value.clone();
+    }
+    Object.assign(copy, cloned);
+    return copy;
+  }
+
+  /** Vehicle accounting: `entered = inNetwork + exited` (R6). */
+  public getTotals(): { entered: number; exited: number; inNetwork: number; originQueued: number } {
+    const counts = countNetwork(this.graph);
+    return {
+      entered: this.totals.entered,
+      exited: this.totals.exited,
+      inNetwork: counts.inNetwork,
+      originQueued: counts.originQueued,
+    };
+  }
+
+  private getOriginQueues(): Record<string, number> {
+    const queues: Record<string, number> = {};
+    for (const origin of this.graph.origins.values()) {
+      if (origin.queuedVeh > 1e-9) queues[origin.id] = round1(origin.queuedVeh);
+    }
+    return queues;
+  }
+
+  private advanceSignals(seconds: number): void {
     for (const node of this.intersections) {
       if (node.flushRemainingSeconds > 0) {
         node.flushRemainingSeconds = Math.max(0, node.flushRemainingSeconds - seconds);
@@ -124,114 +308,83 @@ export class PalmaTrafficEngine {
         }
       }
     }
+  }
 
-    // 2. If any PMV panel has autoBalance enabled, adjust diversionPct smoothly
-    for (const panel of this.panels) {
-      if (panel.autoBalance) {
-        const target = panel.recommendedDiversionPct;
-        if (panel.diversionPct < target) {
-          panel.diversionPct = Math.min(target, panel.diversionPct + 5);
-        } else if (panel.diversionPct > target) {
-          panel.diversionPct = Math.max(target, panel.diversionPct - 5);
-        }
-        panel.activeMessage = this.buildPanelMessage(panel);
+  /** One flow step: demand, travel, discharge with spillback, metrics window (R4–R10, R13). */
+  private advanceFlow(dt: number): void {
+    const profile = SCENARIO_PROFILES[this.scenario];
+    const greenWavePlan =
+      this.mode === 'green-wave' ? GREEN_WAVE_PRESETS[this.greenWaveCorridor].plan : undefined;
+    const overrides = panelMovementOverrides(this.graph, this.panels);
+    const before = countNetwork(this.graph).inNetwork;
+    const nowSec = this.tick + dt;
+
+    const result = stepFlow(
+      this.graph,
+      {
+        nowSec,
+        rng: this.rng,
+        demandMultiplier: (origin) => profile.inflowMultipliers[origin.nodeId] ?? 1,
+        dischargeCapacity: (node, phaseIndex, dtSec) => {
+          if (phaseIndex !== node.activePhaseIndex || node.signalColor !== 'GREEN') return 0;
+          const flushBoost = node.flushRemainingSeconds > 0 ? 1.38 : 1;
+          const greenWaveBoost = greenWavePlan?.[node.id]?.favoredPhaseIndex === phaseIndex ? 1.18 : 1;
+          const satFlowPerMin = node.phases[phaseIndex].outflowPerMin;
+          return (satFlowPerMin * profile.outflowMultiplier * flushBoost * greenWaveBoost * dtSec) / 60;
+        },
+        movementsFor: (key) => overrides.get(key),
+        travelSec: (link) =>
+          link.freeFlowSec * Math.max(1, this.segmentById.get(link.id)?.googleDelayFactor ?? 1),
+      },
+      dt
+    );
+    this.tick = nowSec;
+    this.totals.entered += result.entered;
+    this.totals.exited += result.exited;
+
+    const after = countNetwork(this.graph).inNetwork;
+    const drift = this.totals.entered - after - this.totals.exited;
+    const stepDrift = result.entered - result.exited - (after - before);
+    if (Math.abs(drift) > CONSERVATION_TOLERANCE || Math.abs(stepDrift) > CONSERVATION_TOLERANCE) {
+      this.reportConservationDrift(drift);
+    }
+
+    const w = this.window;
+    w.idx = (w.idx + 1) % WINDOW_SLOTS;
+    const i = w.idx;
+    w.dt[i] = dt;
+    w.exited[i] = result.exited;
+    w.diverted[i] = result.diverted;
+    w.discharged[i] = result.discharged;
+    let queuedVehSec = 0;
+    for (const [nodeId, slots] of w.nodeDischarged) slots[i] = result.dischargedByNode.get(nodeId) ?? 0;
+    for (const [nodeId, slots] of w.nodeQueuedVehSec) {
+      const value = result.queuedVehSecByNode.get(nodeId) ?? 0;
+      slots[i] = value;
+      queuedVehSec += value;
+    }
+    w.queuedVehSec[i] = queuedVehSec;
+    for (const [linkId, slots] of w.linkIn) slots[i] = result.linkInflow.get(linkId) ?? 0;
+    for (const [linkId, slots] of w.linkOut) slots[i] = result.linkOutflow.get(linkId) ?? 0;
+
+    this.syncPhaseQueues();
+  }
+
+  private reportConservationDrift(drift: number): void {
+    const message = `Vehicle conservation drift of ${drift} vehicles at tick ${this.tick}`;
+    if (this.strictConservation) throw new Error(message);
+    if (this.conservationWarned) return;
+    this.conservationWarned = true;
+    console.warn(message);
+    this.addEvent('warning', 'Modelo de flujo: desajuste en el balance de vehículos detectado.');
+  }
+
+  /** Mirrors the flow model's stop-line queues into the wire `queueVehicles`. */
+  private syncPhaseQueues(): void {
+    for (const node of this.intersections) {
+      for (let idx = 0; idx < node.phases.length; idx++) {
+        node.phases[idx].queueVehicles = phaseQueue(this.graph, phaseKey(node.id, idx));
       }
-    }
-
-    // 3. Accumulate ambient inflow and discharge green phases + route downstream with PMV load overflow
-    const downstreamAdditions = new Map<string, number>();
-
-    for (const node of this.intersections) {
-      const scenarioInflowScale = profile.inflowMultipliers[node.id] ?? 1.0;
-      const flushBoost = node.flushRemainingSeconds > 0 ? 1.38 : 1.0;
-      const greenWaveBoost =
-        this.mode === 'green-wave' &&
-        GREEN_WAVE_PRESETS[this.greenWaveCorridor].plan[node.id]?.favoredPhaseIndex ===
-          node.activePhaseIndex
-          ? 1.18
-          : 1.0;
-
-      node.phases.forEach((phase, phaseIdx) => {
-        const wave = 1 + 0.06 * Math.sin((this.tick + phaseIdx * 11) / 14);
-        const inflow = phase.inflowPerMin * scenarioInflowScale * wave * dtMin;
-        phase.queueVehicles = clamp(phase.queueVehicles + inflow, 0, MAX_PHASE_QUEUE);
-
-        if (phaseIdx === node.activePhaseIndex && node.signalColor === 'GREEN') {
-          const capacity =
-            phase.outflowPerMin * profile.outflowMultiplier * flushBoost * greenWaveBoost * dtMin;
-          const discharged = Math.min(phase.queueVehicles, capacity);
-          phase.queueVehicles = Math.max(0, phase.queueVehicles - discharged);
-          dischargedThisStep += discharged;
-
-          // Check if a PMV panel controls the primary corridor leaving this node/phase
-          const controllingPanel = this.panels.find((p) => {
-            if (p.sourceNodeId !== node.id) return false;
-            const primSeg = this.segments.find((s) => s.id === p.primarySegmentId);
-            return primSeg?.fromPhaseIndex === phaseIdx;
-          });
-
-          if (controllingPanel && discharged > 0) {
-            const primSeg = this.segments.find((s) => s.id === controllingPanel.primarySegmentId);
-            const altSeg = this.segments.find((s) => s.id === controllingPanel.alternativeSegmentId);
-            const totalRouted = discharged * 0.44;
-            const divRatio = clamp(
-              controllingPanel.diversionPct / 100,
-              0,
-              controllingPanel.maxDiversionPct / 100
-            );
-            const divertedShare = totalRouted * divRatio;
-            const primaryShare = totalRouted - divertedShare;
-            divertedThisStep += divertedShare;
-
-            if (primSeg) {
-              const key = `${primSeg.toId}:${primSeg.toPhaseIndex}`;
-              downstreamAdditions.set(key, (downstreamAdditions.get(key) ?? 0) + primaryShare);
-            }
-            if (altSeg) {
-              const key = `${altSeg.toId}:${altSeg.toPhaseIndex}`;
-              downstreamAdditions.set(key, (downstreamAdditions.get(key) ?? 0) + divertedShare);
-            }
-          } else if (discharged > 0) {
-            const outgoing = this.segments.filter(
-              (seg) => seg.fromId === node.id && seg.fromPhaseIndex === phaseIdx
-            );
-            if (outgoing.length > 0) {
-              const share = (discharged * 0.42) / outgoing.length;
-              for (const seg of outgoing) {
-                const key = `${seg.toId}:${seg.toPhaseIndex}`;
-                downstreamAdditions.set(key, (downstreamAdditions.get(key) ?? 0) + share);
-              }
-            }
-          }
-        }
-      });
-    }
-
-    // Apply downstream corridor arrivals
-    for (const node of this.intersections) {
-      node.phases.forEach((phase, idx) => {
-        const key = `${node.id}:${idx}`;
-        const add = downstreamAdditions.get(key);
-        if (add) {
-          phase.queueVehicles = clamp(phase.queueVehicles + add, 0, MAX_PHASE_QUEUE);
-        }
-      });
-    }
-
-    this.tick += seconds;
-    const instantThroughputVehPerHour = Math.round((dischargedThisStep / seconds) * 3600);
-    const instantDivertedVehPerHour = Math.round((divertedThisStep / seconds) * 3600);
-
-    this.lastThroughputVehPerHour = Math.round(
-      this.lastThroughputVehPerHour * 0.72 + instantThroughputVehPerHour * 0.28
-    );
-    this.lastDivertedVehPerHour = Math.round(
-      this.lastDivertedVehPerHour * 0.65 + instantDivertedVehPerHour * 0.35
-    );
-
-    this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
-    if (this.tick % 2 === 0) {
-      this.pushHistoryPoint();
     }
   }
 
@@ -326,6 +479,7 @@ export class PalmaTrafficEngine {
 
     if (typeof payload.diversionPct === 'number' && Number.isFinite(payload.diversionPct)) {
       panel.diversionPct = Math.round(clamp(payload.diversionPct, 0, panel.maxDiversionPct));
+      this.diversionTriggers.set(panel.id, 'operator');
     }
 
     if (typeof payload.activeMessage === 'string' && payload.activeMessage.trim().length > 0) {
@@ -348,6 +502,9 @@ export class PalmaTrafficEngine {
     for (const panel of this.panels) {
       const nextPct = panel.recommendedDiversionPct;
       if (panel.diversionPct !== nextPct || !panel.autoBalance) {
+        if (panel.diversionPct !== nextPct) {
+          this.diversionTriggers.set(panel.id, 'auto');
+        }
         panel.diversionPct = nextPct;
         panel.autoBalance = true;
         panel.activeMessage = this.buildPanelMessage(panel);
@@ -461,7 +618,7 @@ export class PalmaTrafficEngine {
         seg.googleDelayFactor = clamp(factor, 0.7, 2.5);
       }
     }
-    this.googleTrafficSyncedAt = nowTimeLabel();
+    this.googleTrafficSyncedAt = this.timeLabel();
     this.addEvent(
       'info',
       'Telemetría de Google Routes API sincronizada con la red insular de Mallorca.'
@@ -499,7 +656,7 @@ export class PalmaTrafficEngine {
     if (applied === 0) return 0;
 
     this.googleLiveSegments = applied;
-    this.googleTrafficSyncedAt = nowTimeLabel();
+    this.googleTrafficSyncedAt = this.timeLabel();
     const jams = this.segments.filter((s) =>
       s.liveSpans?.some((span) => span.speed === 'TRAFFIC_JAM')
     );
@@ -514,6 +671,10 @@ export class PalmaTrafficEngine {
     );
     this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
     return applied;
+  }
+
+  private timeLabel(): string {
+    return new Date(this.now()).toTimeString().slice(0, 8);
   }
 
   private buildPanelMessage(panel: DynamicMessagePanel): string {
@@ -543,70 +704,100 @@ export class PalmaTrafficEngine {
   }
 
   private recomputeMetrics(throughputVehPerHour: number, divertedVehPerHour: number): void {
+    const profile = SCENARIO_PROFILES[this.scenario];
+    const w = this.window;
+    const windowSec = sum(w.dt);
+    const perMin = windowSec > 0 ? 60 / windowSec : 0;
+    if (windowSec > 0) {
+      // R14: throughput = vehicles leaving the network per hour (last 60 simulated seconds).
+      throughputVehPerHour = Math.round((sum(w.exited) / windowSec) * 3600);
+      divertedVehPerHour = Math.round((sum(w.diverted) / windowSec) * 3600);
+    }
+    this.syncPhaseQueues();
+
+    // Corridors: load from vehicles on the link and its outflow (R11, R12).
+    const linkInflowPerMin = new Map<string, number>();
+    for (const seg of this.segments) {
+      const link = this.graph.links.get(seg.id);
+      if (!link) continue;
+      const vehicles = linkVehicles(link);
+      const occupancy = vehicles / link.storageVeh;
+      const inflowPerMin = sum(w.linkIn.get(seg.id)) * perMin;
+      const outflowPerMin = sum(w.linkOut.get(seg.id)) * perMin;
+      linkInflowPerMin.set(seg.id, inflowPerMin);
+      seg.vehiclesOnLink = round1(vehicles);
+      seg.occupancyPct = round1(occupancy * 100);
+      seg.inflowPerMin = round1(inflowPerMin);
+      seg.outflowPerMin = round1(outflowPerMin);
+
+      const loadPct = Math.round(linkLoadPct(occupancy, outflowPerMin, seg.capacityVehPerMin));
+      seg.currentLoadPct = loadPct;
+      const speedFactor = clamp(1 - (loadPct - 20) / 105, 0.22, 1.0);
+      const delayFactor = Math.max(1, seg.googleDelayFactor ?? 1);
+      const freeSpeedKmh = (link.lengthMeters / link.freeFlowSec) * 3.6;
+      seg.avgSpeedKmh = Math.round((freeSpeedKmh * speedFactor) / delayFactor);
+      seg.travelTimeSec = Math.round((link.freeFlowSec * delayFactor) / speedFactor);
+    }
+
+    // Nodes: saturation from queue/storage and demand/capacity; wait from vehicles (R14).
+    const localDemandPerMin = new Map<string, number>();
+    for (const origin of this.graph.origins.values()) {
+      const perMinute = (origin.vehPerHour / 60) * (profile.inflowMultipliers[origin.nodeId] ?? 1);
+      localDemandPerMin.set(origin.nodeId, (localDemandPerMin.get(origin.nodeId) ?? 0) + perMinute);
+    }
+    let networkQueue = 0;
+    let networkCapacityPerSec = 0;
     for (const node of this.intersections) {
-      const totalQueue = node.phases.reduce((acc, p) => acc + p.queueVehicles, 0);
+      let totalQueue = 0;
+      let maxQueue = 0;
+      let localStorage = 0;
+      node.phases.forEach((p, idx) => {
+        totalQueue += p.queueVehicles;
+        maxQueue = Math.max(maxQueue, p.queueVehicles);
+        localStorage += this.graph.phaseLocals.get(phaseKey(node.id, idx))?.storageVeh ?? 0;
+      });
       const totalCycle =
         node.phases.reduce((acc, p) => acc + p.greenSeconds + AMBER_DURATION_SEC, 0) || 60;
-
-      const maxQueue = Math.max(...node.phases.map((p) => p.queueVehicles));
       const weightedCapacity = node.phases.reduce(
-        (acc, p) => acc + (p.greenSeconds / totalCycle) * p.outflowPerMin,
+        (acc, p) => acc + (p.greenSeconds / totalCycle) * p.outflowPerMin * profile.outflowMultiplier,
         0
       );
-      const demand = node.phases.reduce(
-        (acc, p) =>
-          acc + p.inflowPerMin * (SCENARIO_PROFILES[this.scenario].inflowMultipliers[node.id] ?? 1),
-        0
-      );
+      let demand = localDemandPerMin.get(node.id) ?? 0;
+      for (const linkId of this.graph.incoming.get(node.id) ?? []) {
+        demand += linkInflowPerMin.get(linkId) ?? 0;
+      }
 
       const flowRatio = clamp(demand / Math.max(1, weightedCapacity), 0.15, 1.35);
-      const queuePressure = clamp(totalQueue / 75, 0, 1.2);
+      const queuePressure = clamp(totalQueue / Math.max(1, localStorage), 0, 1.2);
       const saturationPct = Math.round(clamp((flowRatio * 0.45 + queuePressure * 0.55) * 88, 12, 99));
-      const avgWaitSeconds = Math.round(
-        clamp(10 + saturationPct * 0.52 + (maxQueue > 25 ? (maxQueue - 25) * 0.55 : 0), 8, 115)
-      );
+
+      let avgWaitSeconds: number;
+      if (windowSec > 0) {
+        const discharged = sum(w.nodeDischarged.get(node.id));
+        avgWaitSeconds = sum(w.nodeQueuedVehSec.get(node.id)) / Math.max(1, discharged);
+      } else {
+        // Before the first step: Little's law on the current queue.
+        avgWaitSeconds = totalQueue / Math.max(1e-9, weightedCapacity / 60);
+      }
+      networkQueue += totalQueue;
+      networkCapacityPerSec += weightedCapacity / 60;
 
       node.totalQueue = Math.round(totalQueue);
       node.saturationPct = saturationPct;
-      node.avgWaitSeconds = avgWaitSeconds;
+      node.avgWaitSeconds = Math.round(avgWaitSeconds);
       node.isBottleneck = saturationPct >= 72 || maxQueue >= 26;
     }
-
-    for (const seg of this.segments) {
-      const fromNode = this.intersections.find((n) => n.id === seg.fromId);
-      const toNode = this.intersections.find((n) => n.id === seg.toId);
-      const endSat = toNode ? toNode.saturationPct : 50;
-      const startSat = fromNode ? fromNode.saturationPct : 50;
-      const googleFactor = seg.googleDelayFactor ?? 1.0;
-
-      // Factor in PMV diversion if a panel redirects traffic off/onto this segment
-      let panelMod = 1.0;
-      for (const panel of this.panels) {
-        if (panel.primarySegmentId === seg.id && panel.diversionPct > 0) {
-          panelMod -= (panel.diversionPct / 100) * 0.36;
-        }
-        if (panel.alternativeSegmentId === seg.id && panel.diversionPct > 0) {
-          panelMod += (panel.diversionPct / 100) * 0.28;
-        }
-      }
-
-      const loadPct = Math.round(
-        clamp((startSat * 0.35 + endSat * 0.65) * googleFactor * panelMod, 12, 99)
-      );
-      seg.currentLoadPct = loadPct;
-      const speedFactor = clamp(1 - (loadPct - 20) / 105, 0.22, 1.0);
-      const baseFreeSpeed =
-        seg.scope === 'island' ? 96 : seg.highwayCode || seg.id === 'seg-valldemossa-arago' ? 80 : 48;
-      seg.avgSpeedKmh = Math.round(baseFreeSpeed * speedFactor);
-      seg.travelTimeSec = Math.round(seg.freeFlowTimeSec / speedFactor);
-    }
+    this.networkAvgWaitSec =
+      windowSec > 0
+        ? sum(w.queuedVehSec) / Math.max(1, sum(w.discharged))
+        : networkQueue / Math.max(1e-9, networkCapacityPerSec);
 
     // Update recommended diversion % for each PMV panel based on primary vs alternative headroom
     for (const panel of this.panels) {
-      const primSeg = this.segments.find((s) => s.id === panel.primarySegmentId);
-      const altSeg = this.segments.find((s) => s.id === panel.alternativeSegmentId);
-      const primTo = primSeg ? this.intersections.find((n) => n.id === primSeg.toId) : undefined;
-      const altTo = altSeg ? this.intersections.find((n) => n.id === altSeg.toId) : undefined;
+      const primSeg = this.segmentById.get(panel.primarySegmentId);
+      const altSeg = this.segmentById.get(panel.alternativeSegmentId);
+      const primTo = primSeg ? this.graph.nodes.get(primSeg.toId) : undefined;
+      const altTo = altSeg ? this.graph.nodes.get(altSeg.toId) : undefined;
 
       const primaryPressure = Math.max(primSeg?.currentLoadPct ?? 50, primTo?.saturationPct ?? 50);
       const altPressure = Math.max(altSeg?.currentLoadPct ?? 40, altTo?.saturationPct ?? 40);
@@ -623,13 +814,141 @@ export class PalmaTrafficEngine {
 
     this.lastThroughputVehPerHour = throughputVehPerHour;
     this.lastDivertedVehPerHour = divertedVehPerHour;
+    this.syncActiveAdvisories();
+  }
+
+  /** Opens advisories for conditions that just started and closes the ones that ended. */
+  private syncActiveAdvisories(): void {
+    const activeKeys = new Set<string>();
+    for (const panel of this.panels) {
+      if (panel.diversionPct > 0) activeKeys.add(`diversion:${panel.id}`);
+    }
+    for (const node of this.intersections) {
+      const key = `bottleneck:${node.id}`;
+      const severe = node.saturationPct >= BOTTLENECK_ADVISORY_SATURATION_PCT;
+      if (severe || (node.isBottleneck && this.activeAdvisories.has(key))) activeKeys.add(key);
+    }
+    for (const seg of this.segments) {
+      if (seg.liveSpans?.some((span) => span.speed === 'TRAFFIC_JAM')) {
+        activeKeys.add(`live-jam:${seg.id}`);
+      }
+    }
+
+    for (const key of [...this.activeAdvisories.keys()]) {
+      if (!activeKeys.has(key)) this.activeAdvisories.delete(key);
+    }
+    for (const key of activeKeys) {
+      if (!this.activeAdvisories.has(key)) {
+        this.activeAdvisories.set(key, { sinceMs: this.now(), sinceTick: this.tick });
+      }
+    }
+  }
+
+  private buildAdvisories(): CitizenAdvisory[] {
+    const diversions: CitizenAdvisory[] = [];
+    const jams: CitizenAdvisory[] = [];
+    const bottlenecks: CitizenAdvisory[] = [];
+
+    for (const [key, meta] of this.activeAdvisories) {
+      const separator = key.indexOf(':');
+      const kind = key.slice(0, separator);
+      const targetId = key.slice(separator + 1);
+      const base = {
+        id: `${kind}-${targetId}-${meta.sinceMs.toString(36)}`,
+        since: new Date(meta.sinceMs).toISOString(),
+        sinceTick: meta.sinceTick,
+      };
+
+      if (kind === 'diversion') {
+        const panel = this.panels.find((p) => p.id === targetId);
+        const primary = this.segments.find((s) => s.id === panel?.primarySegmentId);
+        const alternative = this.segments.find((s) => s.id === panel?.alternativeSegmentId);
+        if (!panel || !primary || !alternative) continue;
+
+        const trigger = this.diversionTriggers.get(panel.id) ?? 'operator';
+        const affectedRoad = citizenLabel(panel.primaryLabel);
+        const alternativeRoad = citizenLabel(panel.alternativeLabel);
+        const primaryDelay = primary.travelTimeSec - primary.freeFlowTimeSec;
+        const alternativeDelay = alternative.travelTimeSec - alternative.freeFlowTimeSec;
+        const estimatedSavingMin = Math.max(0, Math.round((primaryDelay - alternativeDelay) / 60));
+        // One waypoint only: maps apps treat each one as a stop the driver must pass.
+        const waypoints = [pointAlongPath(alternative.path, 0.5)];
+
+        diversions.push({
+          ...base,
+          kind: 'diversion',
+          severity: panel.diversionPct >= 35 ? 'critical' : 'warning',
+          title: `Desvío recomendado por ${alternativeRoad}`,
+          detail:
+            `${
+              trigger === 'operator'
+                ? 'El centro de control ha activado un desvío'
+                : 'El sistema automático ha activado un desvío'
+            } en ${affectedRoad}. Ruta alternativa: ${alternativeRoad}.` +
+            (estimatedSavingMin > 0 ? ` Ahorro estimado: ${estimatedSavingMin} min.` : ''),
+          affectedRoad,
+          location: { lat: panel.lat, lng: panel.lng },
+          affectedSegmentId: primary.id,
+          trigger,
+          panelId: panel.id,
+          panelCode: panel.code,
+          panelMessage: panel.activeMessage,
+          alternativeRoad,
+          alternativeSegmentId: alternative.id,
+          diversionPct: panel.diversionPct,
+          estimatedSavingMin,
+          route: {
+            origin: roundPoint({ lat: panel.lat, lng: panel.lng }),
+            destination: roundPoint(primary.path[primary.path.length - 1]),
+            waypoints,
+          },
+        });
+      } else if (kind === 'live-jam') {
+        const seg = this.segments.find((s) => s.id === targetId);
+        if (!seg) continue;
+        const delayMin =
+          seg.liveDurationSec !== undefined && seg.staticDurationSec !== undefined
+            ? Math.max(0, Math.round((seg.liveDurationSec - seg.staticDurationSec) / 60))
+            : 0;
+        jams.push({
+          ...base,
+          kind: 'live-jam',
+          severity: 'warning',
+          title: `Retención real en ${citizenLabel(seg.name)}`,
+          detail:
+            `Google detecta tráfico parado en ${citizenLabel(seg.name)}.` +
+            (delayMin > 0 ? ` Retraso aproximado: ${delayMin} min.` : ''),
+          affectedRoad: citizenLabel(seg.name),
+          location: pointAlongPath(seg.path, 0.5),
+          affectedSegmentId: seg.id,
+        });
+      } else {
+        const node = this.intersections.find((n) => n.id === targetId);
+        if (!node) continue;
+        bottlenecks.push({
+          ...base,
+          kind: 'bottleneck',
+          severity: 'info',
+          title: `Tráfico muy denso en ${node.name}`,
+          detail: `Saturación del ${node.saturationPct}% y espera media de ${node.avgWaitSeconds} s en ${node.name} (${node.district}).`,
+          affectedRoad: node.name,
+          location: { lat: node.lat, lng: node.lng },
+        });
+      }
+    }
+
+    const newestFirst = (a: CitizenAdvisory, b: CitizenAdvisory) =>
+      b.since.localeCompare(a.since) || a.id.localeCompare(b.id);
+    return [
+      ...diversions.sort(newestFirst),
+      ...jams.sort(newestFirst),
+      ...bottlenecks.sort(newestFirst),
+    ];
   }
 
   private computeKpis() {
     const count = this.intersections.length || 1;
-    const avgWaitSeconds = Math.round(
-      this.intersections.reduce((acc, n) => acc + n.avgWaitSeconds, 0) / count
-    );
+    const avgWaitSeconds = Math.round(this.networkAvgWaitSec);
     const networkSaturationPct = Math.round(
       this.intersections.reduce((acc, n) => acc + n.saturationPct, 0) / count
     );
@@ -666,14 +985,19 @@ export class PalmaTrafficEngine {
     }
   }
 
+  /** Records an event from an external controller (e.g. the autopilot). */
+  public logEvent(severity: TrafficEvent['severity'], message: string, intersectionId?: string): void {
+    this.addEvent(severity, message, intersectionId);
+  }
+
   private addEvent(
     severity: TrafficEvent['severity'],
     message: string,
     intersectionId?: string
   ): void {
     this.events.unshift({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      timestamp: nowTimeLabel(),
+      id: `evt-${++this.eventSeq}`,
+      timestamp: this.timeLabel(),
       severity,
       intersectionId,
       message,

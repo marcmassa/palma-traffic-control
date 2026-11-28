@@ -1,10 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "npm run build:client",
-  "outputDirectory": "dist/client",
+  "buildCommand": "npm exec -- vite build --config client/vite.citizen.config.ts",
+  "outputDirectory": "dist/citizen",
+  "redirects": [
+    { "source": "/", "destination": "/ciutada/", "permanent": false }
+  ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/ws", "destination": "/api" }
+    { "source": "/api/citizen", "destination": "/api" },
+    { "source": "/api/citizen/state", "destination": "/api" },
+    { "source": "/api/citizen/push-subscriptions", "destination": "/api" }
   ]
 }

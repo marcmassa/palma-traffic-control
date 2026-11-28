@@ -75,8 +75,14 @@ test('PMV diversion shifts load from primary Aragó entry toward Ma-30 alternati
   const primarySeg0 = s0.segments.find((s) => s.id === 'seg-marratxi-arago')!;
   const primarySeg1 = s1.segments.find((s) => s.id === 'seg-marratxi-arago')!;
 
+  const altSeg0 = s0.segments.find((s) => s.id === 'seg-marratxi-ma30-llevant')!;
+  const altSeg1 = s1.segments.find((s) => s.id === 'seg-marratxi-ma30-llevant')!;
+
+  // FEAT-002: load comes from vehicles on the link, so compare vehicles first.
   assert.ok(s1.kpis.divertedVehiclesPerHour > 0);
-  assert.ok(primarySeg1.currentLoadPct < primarySeg0.currentLoadPct);
+  assert.ok(primarySeg1.vehiclesOnLink! < primarySeg0.vehiclesOnLink!);
+  assert.ok(altSeg1.vehiclesOnLink! > altSeg0.vehiclesOnLink!);
+  assert.ok(primarySeg1.currentLoadPct <= primarySeg0.currentLoadPct);
   assert.ok(aragoWithDiv.totalQueue <= aragoNoDiv.totalQueue);
 });
 
@@ -138,9 +144,13 @@ test('Porto Pi PMV diverts Passeig Marítim traffic toward Av. Joan Miró', () =
     base.step(1);
     diverted.step(1);
   }
-  const gomila0 = base.getState().intersections.find((n) => n.id === 'pm-gomila')!;
-  const gomila1 = diverted.getState().intersections.find((n) => n.id === 'pm-gomila')!;
-  assert.ok(gomila1.totalQueue > gomila0.totalQueue);
+  // FEAT-002: diverted vehicles travel along Joan Miró before they queue at Gomila.
+  const toGomila0 = base.getState().segments.find((s) => s.id === 'seg-portopi-gomila')!;
+  const toGomila1 = diverted.getState().segments.find((s) => s.id === 'seg-portopi-gomila')!;
+  const maritim0 = base.getState().segments.find((s) => s.id === 'seg-portopi-auditorium')!;
+  const maritim1 = diverted.getState().segments.find((s) => s.id === 'seg-portopi-auditorium')!;
+  assert.ok(toGomila1.vehiclesOnLink! > toGomila0.vehiclesOnLink!);
+  assert.ok(maritim1.vehiclesOnLink! < maritim0.vehiclesOnLink!);
 });
 
 test('decodePolyline decodes the reference Google polyline', () => {
@@ -201,6 +211,7 @@ test('Google live data snaps corridors to real roads and raises load on jams', (
   assert.equal(parseRoutesResponse({ routes: [{}] }), null);
 
   const engine = new PalmaTrafficEngine(false);
+  const reference = new PalmaTrafficEngine(false);
   const before = engine.getState().segments.find((s) => s.id === 'seg-arago-espanya')!;
   const applied = engine.applyGoogleLiveData({ 'seg-arago-espanya': live });
   const state = engine.getState();
@@ -211,7 +222,16 @@ test('Google live data snaps corridors to real roads and raises load on jams', (
   assert.ok(state.googleTrafficSyncedAt);
   assert.equal(after.snappedToRoad, true);
   assert.equal(after.liveSpans?.length, 2);
-  assert.ok(after.currentLoadPct > before.currentLoadPct);
+  // FEAT-002: a jam slows the link at once; the load rises as vehicles stay on it longer.
+  assert.ok(after.travelTimeSec > before.travelTimeSec);
+  for (let i = 0; i < 300; i++) {
+    engine.step(1);
+    reference.step(1);
+  }
+  const jammed = engine.getState().segments.find((s) => s.id === 'seg-arago-espanya')!;
+  const free = reference.getState().segments.find((s) => s.id === 'seg-arago-espanya')!;
+  assert.ok(jammed.vehiclesOnLink! > free.vehiclesOnLink!);
+  assert.ok(jammed.occupancyPct! > free.occupancyPct!);
   // Schematic path is kept for the next Google request
   assert.deepEqual(engine.getSchematicPaths().get('seg-arago-espanya'), before.path);
 });
