@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "kind": "harness-sdd",
+  "description": "Canonical CLI-agnostic manifest for the Harness SDD framework. Edit this file to add/change subagents, skills, or commands, then re-run ./.agents/bootstrap.sh <cli> to regenerate the native adapter. Optional field target_clis lists the CLI adapters this project uses: --all renders only those and clean removes the generated adapters of the rest.",
+  "instructions": [
+    "AGENTS.md",
+    ".agents/harness/CONVENTION.md"
+  ],
+  "skills": {
+    "paths": [
+      ".agents/skills"
+    ]
+  },
+  "subagents": [
+    {
+      "name": "architect-qa",
+      "mode": "primary",
+      "description": "Routes work, writes the EARS spec, and runs the closing review against it. Never implements, so the review stays independent.",
+      "role_file": ".agents/subagents/architect-qa/SUBAGENT.md",
+      "permission": {
+        "edit": {
+          "specs/**": "allow",
+          "progress/**": "allow",
+          "feature_list.json": "allow",
+          "*": "deny"
+        }
+      },
+      "default": true,
+      "soul": ".agents/subagents/architect-qa/SOUL.md"
+    },
+    {
+      "name": "typescript-implementer",
+      "mode": "subagent",
+      "description": "Implements approved tasks in typescript code (client/**, server/**, shared/**, package.json, package-lock.json, tsconfig*.json, .env.example), with a test for every requirement. Never edits the spec.",
+      "role_file": ".agents/subagents/typescript-implementer/SUBAGENT.md",
+      "permission": {
+        "edit": {
+          "specs/**": "deny",
+          "feature_list.json": "ask",
+          "client/**": "allow",
+          "server/**": "allow",
+          "shared/**": "allow",
+          "package.json": "allow",
+          "package-lock.json": "allow",
+          "tsconfig*.json": "allow",
+          ".env.example": "allow",
+          "*": "ask"
+        }
+      },
+      "default": true,
+      "soul": ".agents/subagents/typescript-implementer/SOUL.md",
+      "applies_when": {
+        "file_glob": [
+          "client/**",
+          "server/**",
+          "shared/**",
+          "package.json",
+          "package-lock.json",
+          "tsconfig*.json",
+          ".env.example"
+        ]
+      }
+    }
+  ],
+  "steering": [],
+  "_template_steering_examples": [
+    {
+      "_lifecycle": "scaffold",
+      "_intent": "Ejemplo de steering global. Copia, personaliza (description, file), y añade a steering[] con applies_to: ['*'].",
+      "name": "global-conventions",
+      "file": "steering/global-conventions.md",
+      "description": "Project-wide conventions that apply to every agent",
+      "applies_to": [
+        "*"
+      ]
+    },
+    {
+      "_lifecycle": "scaffold",
+      "_intent": "Ejemplo de steering por agente. Copia, personaliza, y añade a steering[] con applies_to: ['implementer'] o el agente que corresponda.",
+      "name": "implementer-patterns",
+      "file": "steering/implementer-patterns.md",
+      "description": "Code patterns and conventions for the implementer",
+      "applies_to": [
+        "implementer"
+      ]
+    }
+  ],
+  "hooks": [],
+  "_template_hooks_examples": [
+    {
+      "_lifecycle": "scaffold",
+      "_intent": "Valida la estructura de spec tras crearla. Promover con add-hook.",
+      "event": "on_spec_created",
+      "script": "hooks/on-spec-created_validate.sh",
+      "description": "Checks that specs/<feature>/ contains three markdown files with EARS requirements",
+      "on_failure": "warn"
+    },
+    {
+      "_lifecycle": "scaffold",
+      "_intent": "Notifica feature completado. Personalizar para Slack/Jira/etc.",
+      "event": "on_feature_done",
+      "script": "hooks/on-feature-done_notify.sh",
+      "description": "Prints a summary of the completed feature for external integrations",
+      "on_failure": "ignore"
+    },
+    {
+      "_lifecycle": "scaffold",
+      "_intent": "Registra timestamp de check.sh exitoso. Placeholder para CI/CD.",
+      "event": "on_check_pass",
+      "script": "hooks/on-check-pass_ci.sh",
+      "description": "Records the timestamp of the last successful check.sh run",
+      "on_failure": "ignore"
+    }
+  ],
+  "commands": [
+    {
+      "name": "init",
+      "description": "Set up Harness SDD for this project (agent-driven scaffold lifecycle)",
+      "body_file": ".agents/commands/init.md"
+    },
+    {
+      "name": "status",
+      "description": "Show project state (active feature, specs pending, last progress entries)",
+      "body_file": ".agents/commands/status.md"
+    },
+    {
+      "name": "spec",
+      "description": "Create spec (requirements/design/tasks) for a pending feature",
+      "body_file": ".agents/commands/spec.md"
+    },
+    {
+      "name": "approve",
+      "description": "Approve a spec_ready feature and flip it to in_progress",
+      "body_file": ".agents/commands/approve.md"
+    },
+    {
+      "name": "implement",
+      "description": "Run the implementer on the current in_progress feature",
+      "body_file": ".agents/commands/implement.md"
+    },
+    {
+      "name": "done",
+      "description": "Run the reviewer, verify traceability, mark feature as done",
+      "body_file": ".agents/commands/done.md"
+    },
+    {
+      "name": "check",
+      "description": "Shortcut to ./check.sh",
+      "body_file": ".agents/commands/check.md"
+    }
+  ],
+  "project_detect": [
+    {
+      "label": "terraform",
+      "when": {
+        "file_glob": [
+          "**/*.tf"
+        ]
+      },
+      "apply": {
+        "add_skills": [
+          ".agents/skills/terraform-structure"
+        ],
+        "implementer_permission_overrides": {
+          "edit": {
+            "**/*.tf": "ask",
+            "modules/**/*.tf": "ask"
+          }
+        }
+      }
+    },
+    {
+      "label": "python",
+      "when": {
+        "file_exists": [
+          "pyproject.toml",
+          "setup.py",
+          "requirements.txt"
+        ]
+      },
+      "apply": {
+        "implementer_permission_overrides": {
+          "edit": {
+            "src/**/*.py": "ask",
+            "tests/**/*.py": "allow"
+          }
+        }
+      }
+    },
+    {
+      "label": "go",
+      "when": {
+        "file_exists": [
+          "go.mod"
+        ]
+      },
+      "apply": {
+        "implementer_permission_overrides": {
+          "edit": {
+            "**/*.go": "ask"
+          }
+        }
+      }
+    },
+    {
+      "label": "typescript",
+      "when": {
+        "file_exists": [
+          "package.json"
+        ]
+      },
+      "apply": {
+        "implementer_permission_overrides": {
+          "edit": {
+            "src/**": "ask"
+          }
+        }
+      }
+    }
+  ],
+  "default_agent": "architect-qa",
+  "target_clis": [
+    "codex"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "project": "Palma Mobility",
+  "description": "Hackathon GDG Mallorca: app to improve getting around inside Palma (Mallorca)",
+  "rules": {
+    "maxConcurrent": 1,
+    "requireSpec": true,
+    "requireTests": true,
+    "requireCheck": true,
+    "validStatus": [
+      "pending",
+      "spec_ready",
+      "in_progress",
+      "done",
+      "blocked"
+    ]
+  },
+  "features": [
+    {
+      "id": "FEAT-001",
+      "name": "palma-traffic-mvp",
+      "title": "Palma traffic and mobility MVP",
+      "description": "Web app to improve moving inside Palma: live map (Google Maps) of congestion bottlenecks, a traffic engine that proposes traffic-light timing and alternative routes, and a dashboard fed over WebSocket. Bundled sample data so the demo works offline.",
+      "type": "feat",
+      "status": "pending",
+      "sdd": true,
+      "priority": "P0",
+      "agent": "typescript-implementer",
+      "sprint": "S1"
+    }
+  ]
+}

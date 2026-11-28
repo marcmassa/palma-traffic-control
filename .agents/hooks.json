@@ -1,0 +1,13 @@
+{
+  "lint-on-edit": {
+    "PostToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [{ "type": "command", "command": "python3 scripts/hooks/agent_lint.py record", "timeout": 10 }]
+      }
+    ],
+    "Stop": [
+      { "type": "command", "command": "python3 scripts/hooks/agent_lint.py stop", "timeout": 120 }
+    ]
+  }
+}

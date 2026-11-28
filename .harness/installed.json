@@ -1,0 +1,540 @@
+{
+  "files": {
+    ".agents/BOOTSTRAP.md": {
+      "ownership": "framework",
+      "sha256": "f5a11934a90e62077a70c558fa8d5fc6c5e90518ae1ff938a2ff13b9bb455afc"
+    },
+    ".agents/adapters/_common/project-detect.py": {
+      "ownership": "framework",
+      "sha256": "38e7aefa72e62f1c11426381202c7bc9494dc24d1d879aff75696ebc2e72edd7"
+    },
+    ".agents/adapters/_common/render.py": {
+      "ownership": "framework",
+      "sha256": "e98014153c81d12364419910b416637b97e9f3d1cd9d57a687fcf261fb2c5cb3"
+    },
+    ".agents/adapters/_common/render_adapters.py": {
+      "ownership": "framework",
+      "sha256": "85b5f6949e4f65f7f3a1def3fb9f90707b81aa6e5d81f9d790fd740f05d65530"
+    },
+    ".agents/adapters/_common/render_core.py": {
+      "ownership": "framework",
+      "sha256": "3e7686ef0f420710ad7b5c730a62553483a2b3ba0c2a4e8fe783b972619eb217"
+    },
+    ".agents/adapters/_common/render_export.py": {
+      "ownership": "framework",
+      "sha256": "9771610a99497d439e8b4aaf8aba3bd0659926643f480d80bb91baae8b49befe"
+    },
+    ".agents/adapters/_common/render_init.py": {
+      "ownership": "framework",
+      "sha256": "30090d9eb970f6d902f2b452c73745bf6203518492e7269930816facb351e043"
+    },
+    ".agents/adapters/_common/render_init_apply.py": {
+      "ownership": "framework",
+      "sha256": "ddddfe072ae0309afe607de38ebb0b7f695bc37585883d633332f20c456ef004"
+    },
+    ".agents/adapters/_common/render_scaffold.py": {
+      "ownership": "framework",
+      "sha256": "0402bdaca7639c38a312d8a2daae5c899b4ba9162c27522aacd4e8f9f8c828d4"
+    },
+    ".agents/adapters/_generic/README.md": {
+      "ownership": "framework",
+      "sha256": "6d3a0ab2a54917cc2c7264cc116657fe15f3ad748004d98ed331f22dd652e3f8"
+    },
+    ".agents/adapters/claude-code/README.md": {
+      "ownership": "framework",
+      "sha256": "521c1b47011c2de8416ef3438badbbfc2e6f6a72597159ced8ce79b01526c9ad"
+    },
+    ".agents/adapters/claude-code/claude-agents/_template.md.tmpl": {
+      "ownership": "framework",
+      "sha256": "cd58d37e64a2f2a2db8c748d7fcd6673f0935edc3593846c0d37a2b42744fce7"
+    },
+    ".agents/adapters/claude-code/claude-commands/_template.md.tmpl": {
+      "ownership": "framework",
+      "sha256": "d339531549d80f7cd84fea7779fdb51a12e6cc5f6481f2b29765a82807be5040"
+    },
+    ".agents/adapters/claude-code/claude-settings.json.tmpl": {
+      "ownership": "framework",
+      "sha256": "2bc6e4572ab942430c57f5a91cb5f294c8538aba6fc9311e80b8fb5582130652"
+    },
+    ".agents/adapters/codex/README.md": {
+      "ownership": "framework",
+      "sha256": "220014e4450d702f5353bc529b1f21a8c4a3299b42585cce0fb0284cf0c76f5f"
+    },
+    ".agents/adapters/cursor/README.md": {
+      "ownership": "framework",
+      "sha256": "37c892e6a285eb25b5233e8ca4acf1343ff0f1bef31696489c863a99fa84027b"
+    },
+    ".agents/adapters/cursor/cursor-commands/_template.md.tmpl": {
+      "ownership": "framework",
+      "sha256": "b098d323b4922bce899e56071c9655b6a0a853f90cadf5fece0644729c6b045b"
+    },
+    ".agents/adapters/cursor/cursor-rule.md.tmpl": {
+      "ownership": "framework",
+      "sha256": "894ae63247f0d5ae216cf89bf240ed15a4e29106b4d3dfff3762fe9ca6157126"
+    },
+    ".agents/adapters/gemini-cli/GEMINI.md.tmpl": {
+      "ownership": "framework",
+      "sha256": "480e976c0719f21b24af0e7362370063772d53269ddbfcdf61845b853268cb05"
+    },
+    ".agents/adapters/gemini-cli/README.md": {
+      "ownership": "framework",
+      "sha256": "be682cb1c879ea4a91e40ca9f2c76efb0064e6be09b733ffef702759592a8f27"
+    },
+    ".agents/adapters/gemini-cli/gemini-commands/_template.toml.tmpl": {
+      "ownership": "framework",
+      "sha256": "07281cf8307bade378fc368cf1936a6b2c2a24f12762683d0a2ef9b3136064b8"
+    },
+    ".agents/adapters/opencode/README.md": {
+      "ownership": "framework",
+      "sha256": "5621d38d871bc866f4fb603f2221e60d29be6b8527b62cf670eadbd330f05847"
+    },
+    ".agents/agentic.json": {
+      "ownership": "seed",
+      "sha256": "8c74213728d2c744d09ade3a65eafecc91293b27acd47dc29796247a64c9012d"
+    },
+    ".agents/bootstrap.sh": {
+      "ownership": "framework",
+      "sha256": "7da5ebc44331e6dc2a23253739449c3e73c659693ab066f45b2b84fb5bc9d7bb"
+    },
+    ".agents/commands/approve.md": {
+      "ownership": "framework",
+      "sha256": "0c2cc74b55b85011e46e0af3c9e95292df74e10e551f2e9e16ed7fc5acd52907"
+    },
+    ".agents/commands/check.md": {
+      "ownership": "framework",
+      "sha256": "3ccac90183ddff54d0cc8ef392921393f27dff19b373204921622b3e05398008"
+    },
+    ".agents/commands/done.md": {
+      "ownership": "framework",
+      "sha256": "8dd7df315d46bca9d6b3194e30ba5733f61872529a43421253523c3ae6f061d0"
+    },
+    ".agents/commands/implement.md": {
+      "ownership": "framework",
+      "sha256": "ad6b4fab4bef2167ea429cbf1f87d8a76c2898829dcf3f16a4e5ad5bec650e63"
+    },
+    ".agents/commands/init.md": {
+      "ownership": "framework",
+      "sha256": "ef8c910d6c584ee866374d4723d04d365959e4d7d3f7aceec239013a4aa07198"
+    },
+    ".agents/commands/spec.md": {
+      "ownership": "framework",
+      "sha256": "746a990bb672169127541347b64d9ece331899964527e18f1fdea6bcdbc61a1a"
+    },
+    ".agents/commands/status.md": {
+      "ownership": "framework",
+      "sha256": "8dc3c564771ec16f0946fe901ef8ccf48fa9a2e48f9876d7f2874e4546c21e10"
+    },
+    ".agents/harness/CONVENTION.md": {
+      "ownership": "framework",
+      "sha256": "a2bbbf85072db145affc45db27dd3b0e599355457c494642d3abd041c7c0c1f0"
+    },
+    ".agents/harness/README.md": {
+      "ownership": "framework",
+      "sha256": "49d404ebd813efa3c1aab7fa5159d68a00cad3b177b5886a3c1f2fe0e628110c"
+    },
+    ".agents/harness/ROUTING.md": {
+      "ownership": "framework",
+      "sha256": "491010f2a465afdb039ce9f0364e0a8db38c612996e63bdd1b2998256c799ee9"
+    },
+    ".agents/harness/context/agent-results/.gitkeep": {
+      "ownership": "framework",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    ".agents/harness/context/shared-context.md": {
+      "ownership": "framework",
+      "sha256": "d46c2d124442cb3299d24d52cd2fc77bfe4e14570faf37d0efef18751d7f052a"
+    },
+    ".agents/harness/context/task-queue.json": {
+      "ownership": "framework",
+      "sha256": "405ba2b033b5989bf80e9c9b0e10a7ecb8e5e0c337f694fa8d09d3dc7805e2ce"
+    },
+    ".agents/harness/harness.sh": {
+      "ownership": "framework",
+      "sha256": "07d9a3352f3b354f677f2867d09757ebff39dd87b291276e0dec6a11078815fc"
+    },
+    ".agents/harness/workflows.md": {
+      "ownership": "framework",
+      "sha256": "328513ae3eb0663199e72be5779113a7b71919d545a9a96b61de757c0abac339"
+    },
+    ".agents/lib/approval.py": {
+      "ownership": "framework",
+      "sha256": "36d5c17359b67d86d4e2d7166f814bd733d3421a37c4fb19ce3fd855c937c9bd"
+    },
+    ".agents/lib/bootstrap-common.sh": {
+      "ownership": "framework",
+      "sha256": "d884c9bfa749eddafcd80c3131c7440d868eb330c98ae8a39a93884d6b9c47f7"
+    },
+    ".agents/lib/bootstrap-configuration.sh": {
+      "ownership": "framework",
+      "sha256": "158d77979294a72ef6dc7e201ca8ae6c3f917e184cf28704190ad7c1fe432763"
+    },
+    ".agents/lib/bootstrap-content.sh": {
+      "ownership": "framework",
+      "sha256": "ea5fd57fa31387a10a85c25db60ad21d93988687a4b15fb990a27c4a37b5f5ae"
+    },
+    ".agents/lib/bootstrap-extensions.sh": {
+      "ownership": "framework",
+      "sha256": "1cc2b1c31d443d245bdf08e7123db8cf0c8330a4b3104379a6a6de79d5ee5410"
+    },
+    ".agents/lib/bootstrap-lifecycle.sh": {
+      "ownership": "framework",
+      "sha256": "e080ab2cb781388aa2fc9c710295893c912fe49cab6b157dacff9dd527e4442c"
+    },
+    ".agents/lib/bootstrap-render.sh": {
+      "ownership": "framework",
+      "sha256": "ffb7354b6dab75e9dd3e384bdf6a94ab5f2d5fcbe7c5250c5976380dabd2a4c1"
+    },
+    ".agents/lib/capabilities.py": {
+      "ownership": "framework",
+      "sha256": "4a676d7442e89afc04e7236f830b10e39fc8575260054f6f52399bd3f1acaccc"
+    },
+    ".agents/lib/classification.py": {
+      "ownership": "framework",
+      "sha256": "145eda3433358863b99fb073ba78dcc2ba6d199076e44718cab966c9317d3017"
+    },
+    ".agents/lib/evidence.py": {
+      "ownership": "framework",
+      "sha256": "e40a40e3162b0758b211c6119e0ea3f3868c0ce7d3e81e583e1dd6b27cedf3a4"
+    },
+    ".agents/lib/git_state.py": {
+      "ownership": "framework",
+      "sha256": "9283ea8d2f12ee401feb58c8d207c3458532764943e49cae46c8641a7a871f9c"
+    },
+    ".agents/lib/github_api.py": {
+      "ownership": "framework",
+      "sha256": "3db1bcef13e8034f41678db747a50a9c18ae5550f11bc765a68b0cd72649ab64"
+    },
+    ".agents/lib/handoffs.py": {
+      "ownership": "framework",
+      "sha256": "06f77738c85e4b0289d057952b96264e496f0c1b71b7987cd010a9479c037e6e"
+    },
+    ".agents/lib/hook-runner.sh": {
+      "ownership": "framework",
+      "sha256": "81516e7f6f4fb5f40d7ab851d7aa508a223ab7915b44f5a96bc993dd1c2fd9a3"
+    },
+    ".agents/lib/inventory.py": {
+      "ownership": "framework",
+      "sha256": "bde079189eb0b894f974dec4707c1c2db55dfd174b42db08d8cd88cb31661fc2"
+    },
+    ".agents/lib/ownership.py": {
+      "ownership": "framework",
+      "sha256": "e7ea383663c1deb068e87643d468e38b82c06056cd26bd2203b1e740ff42503f"
+    },
+    ".agents/lib/profile_report.py": {
+      "ownership": "framework",
+      "sha256": "907f54877f5ae2ee8854722ba996be7a6e2293ef985a45d63566008c9d69d199"
+    },
+    ".agents/lib/provider_review.py": {
+      "ownership": "framework",
+      "sha256": "19e79f56e7c6bd2550488a3a87c1b968a5bfc16e0f318a62fff8b480b6f97616"
+    },
+    ".agents/lib/quality.py": {
+      "ownership": "framework",
+      "sha256": "8572f16963a6991c1aa3e99273b69db9aa4e0dcdf5b1a7b388b2997acd8793de"
+    },
+    ".agents/lib/release.py": {
+      "ownership": "framework",
+      "sha256": "5cf60bc272eb46dd7d23737cebe13ebbe3cee7b95af9c31817c37b700eff60e8"
+    },
+    ".agents/lib/removal.py": {
+      "ownership": "framework",
+      "sha256": "f6366f9d26d11b243ca70a1431512e288a0fe88277e53a66f56137282000fa66"
+    },
+    ".agents/lib/safe_fs.py": {
+      "ownership": "framework",
+      "sha256": "d55bba246eacaab097df051933bbafacb997c0e09aa26c2442eb8b9582c6bb40"
+    },
+    ".agents/lib/session_brief.py": {
+      "ownership": "framework",
+      "sha256": "eafff8453ad252db4f1f7ba0a76882ea88041cedee4b48c371cf15ee9f5053ed"
+    },
+    ".agents/lib/team_policy.py": {
+      "ownership": "framework",
+      "sha256": "88b991e16586394ceeca2820888182c0beefe9f804ebc7f0817ae0f54f61133b"
+    },
+    ".agents/lib/trusted_candidate.py": {
+      "ownership": "framework",
+      "sha256": "f06c59c6dbf83543e809b73c076c94e036f4bd8f4decc7ceb9e9142f87dce3ee"
+    },
+    ".agents/lib/trusted_verify.py": {
+      "ownership": "framework",
+      "sha256": "fb4822ec42df007f26ae3d633d4c8dcce5467a90c94c3411dbec5f452c7889e8"
+    },
+    ".agents/lib/update.py": {
+      "ownership": "framework",
+      "sha256": "661f0843aabeae1f405d4fcaeb3cbb527771311be63b2671254f44518ac43d7b"
+    },
+    ".agents/lib/workflow.py": {
+      "ownership": "framework",
+      "sha256": "8ce996eac61cba78fd6ac114cd46e953c47db3e01bb80ddc7d54a47030a816d2"
+    },
+    ".agents/lib/workflow_check.py": {
+      "ownership": "framework",
+      "sha256": "9f883aa90fc0b89b1f62755ad5a7d6a3fcba15c0e36315a977c62f1e64cf3887"
+    },
+    ".agents/lib/workflow_cli.py": {
+      "ownership": "framework",
+      "sha256": "4192c3dfd7883672eef7ee8d7a9d4adae70d3d8affe7dff7ed45cf2a299d14ba"
+    },
+    ".agents/lib/workflow_io.py": {
+      "ownership": "framework",
+      "sha256": "78bf3b545784583fbde6276316b278de46aedce00fe194fe6af08093935758b4"
+    },
+    ".agents/lib/workflow_ops.py": {
+      "ownership": "framework",
+      "sha256": "97ad046101d4a0b15aa363f99f1b13ad63e596c822cbafcdeed09d3d7c0e0518"
+    },
+    ".agents/lib/workflow_store.py": {
+      "ownership": "framework",
+      "sha256": "8453353c599e8198a63622c67e2d8cc50976864970864169fe318955ac0571c7"
+    },
+    ".agents/lib/workflow_updates.py": {
+      "ownership": "framework",
+      "sha256": "f8d517b35fe3f336f52ee1b13fc3b8d55408ed8ea7ef909f4047ecfb23749922"
+    },
+    ".agents/schemas/capabilities.json": {
+      "ownership": "framework",
+      "sha256": "115968670b8e9711c96cdef9661baee147936ab38700554634362cc693c972c8"
+    },
+    ".agents/schemas/release-evidence.json": {
+      "ownership": "framework",
+      "sha256": "356b51ab8a15fa4af1454de9eb1016bc809f93158a1f93f7817d137c68432995"
+    },
+    ".agents/schemas/versions.json": {
+      "ownership": "framework",
+      "sha256": "e784b2662bd27daeebfe6c4ccc64b11b3523a06fa8bea14adc7f31ca7b3369c4"
+    },
+    ".agents/schemas/work-record.json": {
+      "ownership": "framework",
+      "sha256": "f68aeed3741dc73f6de111ce0fcc613105b65fe9537f0b95564ae8486cdb2422"
+    },
+    ".agents/skills/README.md": {
+      "ownership": "framework",
+      "sha256": "a1e0b5ac187d9145fc0cf1d2da6c8bcd1e59c5a7ef7867939c4679379d006ba8"
+    },
+    ".agents/skills/sync-skills.sh": {
+      "ownership": "framework",
+      "sha256": "591844fd43d8c14025d06ba5cf12986c1cb6a9926265733771969003ea8e1fbe"
+    },
+    ".agents/subagents/agent-template/SOUL.md": {
+      "ownership": "framework",
+      "sha256": "e69caa0998716516aca298d29bb8847f983d3cbfd01bace296ebb6852f3cc43b"
+    },
+    ".agents/subagents/agent-template/SUBAGENT.md": {
+      "ownership": "framework",
+      "sha256": "95c4d5cd82f7c7492044f234f2e4b1b0f5c3a8415f1c12feb03c913cb46acb9b"
+    },
+    ".agents/subagents/architect-qa/SOUL.md": {
+      "ownership": "seed",
+      "sha256": "5ee35056f830216eee41cde59685e366c0951b4b7274d78fda40bc30f53cff3a"
+    },
+    ".agents/subagents/architect-qa/SUBAGENT.md": {
+      "ownership": "seed",
+      "sha256": "d9814955c265e580afd9a38205ec834c78cee9665dd6085c9360434c333fc7ea"
+    },
+    ".agents/subagents/harness/SOUL.md": {
+      "ownership": "seed",
+      "sha256": "802573c596c6dda9e724f4b3e72ef5b981f773685d600af361b4eeacec55d074"
+    },
+    ".agents/subagents/harness/SUBAGENT.md": {
+      "ownership": "seed",
+      "sha256": "8e9a26fa79380d7a7fc8ec8e290984856a3ec1691a253b45d6b4fb093dd5a45a"
+    },
+    ".agents/subagents/implementer/SOUL.md": {
+      "ownership": "seed",
+      "sha256": "ed288c7f99940137e8c565ea289219093ce6e2f883a704444c3c3914c60cd81f"
+    },
+    ".agents/subagents/implementer/SUBAGENT.md": {
+      "ownership": "seed",
+      "sha256": "c19fb42477acaf97c616e4ad3558c13768397b457038c7ba992039f4023478f0"
+    },
+    ".agents/subagents/reviewer/SOUL.md": {
+      "ownership": "seed",
+      "sha256": "4373e9b1f05edbf0cc11289e5ae186da9e6f6f621189a517fed08daba82c35f3"
+    },
+    ".agents/subagents/reviewer/SUBAGENT.md": {
+      "ownership": "seed",
+      "sha256": "596cd66cede6b26560411320a3659b29582b76bf6276e5112e0cd1911a3b7e73"
+    },
+    ".agents/subagents/spec-author/SOUL.md": {
+      "ownership": "seed",
+      "sha256": "e32e4a7c912f21a1c68b8e00b50ff82336004c39e3a4e0f0d4109aaf19a3aafa"
+    },
+    ".agents/subagents/spec-author/SUBAGENT.md": {
+      "ownership": "seed",
+      "sha256": "b8a873293b3026d6ffe3b92c01e4e3909a4284b979d775fbd2541ad5985cdb57"
+    },
+    ".githooks/README.md": {
+      "ownership": "framework",
+      "sha256": "50a0c24e185feb622d8456cfdf7ea3cdae4633e7b77113bd1ac1e6ca2dfdf774"
+    },
+    ".githooks/pre-commit": {
+      "ownership": "framework",
+      "sha256": "230a8f3cf450fb7b4c259b1877eb9d159fafd4128a05949210c5a0c286ab23d2"
+    },
+    ".githooks/token_limit.py": {
+      "ownership": "framework",
+      "sha256": "65c05187b0c4f2132fdfa4efa52740dd95b4381f88de433e7f6a28dc752dda7e"
+    },
+    ".gitignore": {
+      "ownership": "seed",
+      "sha256": "61a6f7b195b4b40e44ed623a75ccb97237245ad1333a958d22614dc1ee8ff3f7"
+    },
+    "AGENTS.md": {
+      "ownership": "framework",
+      "sha256": "a93df355a2cf2cfbf68160ac5349e231d6aac3a9a95e42e9d333d95b40fc6a9f"
+    },
+    "DESIGN.md": {
+      "ownership": "seed",
+      "sha256": "aed08d29858ce5c163459169c6e50dd86be6fbb1d84ab4b643e9bf7549a86535"
+    },
+    "LICENSE": {
+      "ownership": "seed",
+      "sha256": "229fe3ab1470caf27a618dc2b674c1c910f79bdcd27d0b99b23eb26b6d66d27f"
+    },
+    "README.md": {
+      "ownership": "seed",
+      "sha256": "ff1c034ef7e037f1420c4300078c595297f3821d2dc43df43612a21f529e11a4"
+    },
+    "SECURITY.md": {
+      "ownership": "seed",
+      "sha256": "e3c79350560ac9467d5648e60c1e020afba195454a604432ee1ee3540c36beaf"
+    },
+    "check.sh": {
+      "ownership": "framework",
+      "sha256": "24df15402d420054f63808ad5647814344f1869dfa15e3f3526d5b3b85885f16"
+    },
+    "docs/compatibility.md": {
+      "ownership": "framework",
+      "sha256": "33faea00d4887eb53cf74b24e7b41613b4867f31080989a19fe901644a66fadf"
+    },
+    "docs/framework-customization.md": {
+      "ownership": "framework",
+      "sha256": "be28609b34949b3853c28cfd52856d4946148b25bb20dc6717ec67a0ab8b79dd"
+    },
+    "docs/framework-overview.md": {
+      "ownership": "framework",
+      "sha256": "80ee201971d0659e02862d76964b3f93c69448df462ee134ea28ce3ba0d47396"
+    },
+    "docs/framework-workflow.md": {
+      "ownership": "framework",
+      "sha256": "bda0c9cd2c39a8eb84270f1dbda5e16b31932d8fe52ecafa54626d5bc1430657"
+    },
+    "docs/maintenance.md": {
+      "ownership": "framework",
+      "sha256": "7e9f52efb0346cb27f9e26b1e76d1a14316b6fc41eb97026bf34b6192ef2d22f"
+    },
+    "docs/quality-checks.md": {
+      "ownership": "framework",
+      "sha256": "cd68ba80de3efea26c8c9521379d5f803f1b3972681b48f4ba8d95da33ea8962"
+    },
+    "docs/sdd.md": {
+      "ownership": "framework",
+      "sha256": "d1be3f8e96404e10e842b3a0e90c7e645b2ed941146d03fc3365288c6655bad3"
+    },
+    "docs/team-policy.md": {
+      "ownership": "framework",
+      "sha256": "8c27a1406f5b773d1c5e56c0a38df1dc4dc9cd90e2b6ef0d7412a3eb11aab92b"
+    },
+    "docs/team-policy/example.json": {
+      "ownership": "framework",
+      "sha256": "3c30461bbbfb1c71d11b4c3d45a33bd6a274fca845ca5c969b68c3abdf2a7f2c"
+    },
+    "docs/team-policy/scenarios.json": {
+      "ownership": "framework",
+      "sha256": "b663cba367078ae93e43914ccf62471e09f2f645e2bf295c41f4443283fe8722"
+    },
+    "docs/trusted-review.md": {
+      "ownership": "framework",
+      "sha256": "432120c5676528b411543579ce9cc6c76b615d4c5c9a36c0cee50673eaccf4c0"
+    },
+    "docs/workflow-contract.md": {
+      "ownership": "framework",
+      "sha256": "b1b3514aa3884268c7c25093cc90e3de2236508751294236e9d728368f54b2ce"
+    },
+    "examples/add-user-api/design.md": {
+      "ownership": "seed",
+      "sha256": "57f782708c95a2a2a5d854d37e2f4e2b63c45564e6c55d36ad6e8013b03f8a22"
+    },
+    "examples/add-user-api/requirements.md": {
+      "ownership": "seed",
+      "sha256": "53c8a2a5059e852fd3ec395c65ea17d08ef7a2c592029bc6e24f005f07249505"
+    },
+    "examples/add-user-api/tasks.md": {
+      "ownership": "seed",
+      "sha256": "4013ffa72b0c418f70252209039ea905efaef4316d5a4e4fb79005dfdad371ae"
+    },
+    "feature_list.json": {
+      "ownership": "seed",
+      "sha256": "3caf7bc7dae3583856203a1cce2ff6b167729216e6c3f904cd45ef9e4757fded"
+    },
+    "hooks/on-check-pass_ci.sh": {
+      "ownership": "seed",
+      "sha256": "8879177085ff777f6f1b714ecb155530132c1231d2b52fcc5874d120ec1f15c0"
+    },
+    "hooks/on-feature-done_notify.sh": {
+      "ownership": "seed",
+      "sha256": "b3ffda9e80a014bb778bbab8bac65d14aa21345bdc6569bbc332cf20b4994450"
+    },
+    "hooks/on-spec-created_validate.sh": {
+      "ownership": "seed",
+      "sha256": "eb903bc9d0d9832eefb6f315f6a62cae80fb34d26d7f4f33d0a8d4c30763418b"
+    },
+    "hooks/run-hooks.sh": {
+      "ownership": "framework",
+      "sha256": "81516e7f6f4fb5f40d7ab851d7aa508a223ab7915b44f5a96bc993dd1c2fd9a3"
+    },
+    "progress/backlog.md": {
+      "ownership": "seed",
+      "sha256": "f6f609aa5b7ab13081b2fae749aac60b4ddbc496892a7dadff07fdef7a23ab87"
+    },
+    "progress/current.md": {
+      "ownership": "seed",
+      "sha256": "5253d1e3a391b43227066404d21bd7d12d7469536d163839c0cc2c7ce4d01064"
+    },
+    "progress/decisions.md": {
+      "ownership": "seed",
+      "sha256": "0d39d2f926d7fbfdbcc903e86bb77c195eef950ea2bbfdbb17f70dbf64e4cfd0"
+    },
+    "progress/handoff.md": {
+      "ownership": "seed",
+      "sha256": "13b702ce71c1960664fa82c64cbc18616a8456d719d8947d8327f0d0a37a0e01"
+    },
+    "progress/progress.md": {
+      "ownership": "seed",
+      "sha256": "888f5dbc58a7f5280741a7e56596b8724afef99b18941b05a6ca075fb139882d"
+    },
+    "specs/README.md": {
+      "ownership": "framework",
+      "sha256": "4e485d297e3864fb070fe7e793c54d5014038ebaaeb02f1529faf3b27940da76"
+    },
+    "specs/templates/design.md": {
+      "ownership": "framework",
+      "sha256": "87cfade10c2b5d2e0dbb4c425a3cb1c57383e9c67de3b0863dff6f08ffd13e86"
+    },
+    "specs/templates/requirements.md": {
+      "ownership": "framework",
+      "sha256": "d7d6b3529c626e273a3a377fed85a7af59b0b45dddaa607dd9bb231f77c5b424"
+    },
+    "specs/templates/steering.md": {
+      "ownership": "framework",
+      "sha256": "0d072e94b639a2c3e9a3e27ba240ce058520ae4377f1110fea013e8e84065798"
+    },
+    "specs/templates/tasks.md": {
+      "ownership": "framework",
+      "sha256": "a34b5202985a6e6d054fec49841ced0257ea3ec14176870b67d4def893e49dc7"
+    },
+    "steering/global-conventions.md": {
+      "ownership": "seed",
+      "sha256": "9e3df8c886014b37f0074ad7500586e8c39c4a3ac68b09b92cd12ed428d16d6b"
+    },
+    "steering/implementer-patterns.md": {
+      "ownership": "seed",
+      "sha256": "0a490e2b1f716a16e477b2e9767f728f30b030e759f5447a8899c47bf935bde2"
+    }
+  },
+  "format_version": 1,
+  "framework_version": "0.9.0",
+  "manifest_format": 1,
+  "work_record_format": 1
+}
