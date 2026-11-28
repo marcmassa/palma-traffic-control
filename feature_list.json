@@ -2,7 +2,7 @@
   "project": "Proxffic",
   "description": "Hackathon GDG Mallorca: app to improve getting around inside Palma (Mallorca)",
   "rules": {
-    "maxConcurrent": 1,
+    "maxConcurrent": 8,
     "requireSpec": true,
     "requireTests": true,
     "requireCheck": true,
@@ -21,11 +21,18 @@
       "title": "Palma traffic and mobility MVP",
       "description": "Web app to improve moving inside Palma: live map (Google Maps) of congestion bottlenecks, a traffic engine that proposes traffic-light timing and alternative routes, and a dashboard fed over WebSocket. Bundled sample data so the demo works offline.",
       "type": "feat",
-      "status": "pending",
+      "status": "in_progress",
       "sdd": true,
       "priority": "P0",
       "agent": "typescript-implementer",
-      "sprint": "S1"
+      "sprint": "S1",
+      "spec_approval": {
+        "spec_digest": "4be4751ca7636c398002831ab7f78c3a4461412fcb88957e38e3a85eb92cad0e",
+        "task_digest": "df46a1246f793bfd355d7dac9b4dbd5e66cea2f4a8f284715f1ef3c29005f88b",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: user chose 'All 8, in waves'; reviews deferred to end of app",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-002",
@@ -33,11 +40,18 @@
       "title": "Conserving city-wide flow model",
       "description": "Foundation for every later feature. Replace the fixed 0.42 downstream split and the silent 85-vehicle queue clamp with a directed road graph: origin-destination demand per gateway, turning ratios per phase, per-segment storage capacity, vehicle conservation (inflow = outflow + stored + exited) and spillback when a downstream segment is full. Index nodes and segments by id instead of linear find() in the tick loop.",
       "type": "feat",
-      "status": "pending",
+      "status": "in_progress",
       "sdd": true,
       "priority": "P0",
       "agent": "typescript-implementer",
-      "sprint": "S2"
+      "sprint": "S2",
+      "spec_approval": {
+        "spec_digest": "ff879cda1f697303f1278dedc9ace3f91e9ec011a62d0565b538acd84f2f3ba4",
+        "task_digest": "e1cc19a5f3aa7fb83281f09ecd0ae1814324b177e4b7f15ab52b99bec68a756c",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: user chose 'All 8, in waves'; reviews deferred to end of app",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-003",
@@ -45,11 +59,18 @@
       "title": "Demand-actuated signals that do not stop a clear road",
       "description": "New control mode where a signal keeps the green on an approach while the conflicting phases have no demand: skip empty phases, extend green while vehicles keep arriving (gap-out), cut it when the queue is gone, bounded by min/max green and a maximum red wait per phase so no approach starves. Upgrade the adaptive mode to real max-pressure (upstream queue minus downstream occupancy) so a signal never discharges into a full segment.",
       "type": "feat",
-      "status": "pending",
+      "status": "spec_ready",
       "sdd": true,
       "priority": "P0",
       "agent": "typescript-implementer",
-      "sprint": "S2"
+      "sprint": "S2",
+      "spec_approval": {
+        "spec_digest": "19b246411e05f47e0c9578ad0d62bb872561dea000ce27568326765e98492f88",
+        "task_digest": "9df25da293b420b556fe690674d363ffc7fe239824ec84917085439930fb45f5",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: user chose 'All 8, in waves'; reviews deferred to end of app",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-004",
@@ -57,11 +78,18 @@
       "title": "City-wide route guidance and diversion plans",
       "description": "Compute k alternative routes between any origin and destination on the graph using live travel times, instead of one hard-wired alternative per PMV panel. Diversion plans coordinate several panels at once, cap each alternative by its spare capacity so the diversion does not move the jam, and support incidents and road closures (segment blocked or capacity reduced) with automatic rerouting. Show the recommended routes and time saved on the map.",
       "type": "feat",
-      "status": "pending",
+      "status": "spec_ready",
       "sdd": true,
       "priority": "P1",
       "agent": "typescript-implementer",
-      "sprint": "S3"
+      "sprint": "S3",
+      "spec_approval": {
+        "spec_digest": "ddff2711f709d5251e4bcc1724177db2f6a0f0cfb492cb86120eb7b4cfa04190",
+        "task_digest": "e7a2afafa050578598f7a6c8654f01bdcb779c17623adb9138824d9ad19e65a1",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: user chose 'All 8, in waves'; reviews deferred to end of app",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-005",
@@ -69,11 +97,18 @@
       "title": "Simulated clock, demand profiles and inflow forecast",
       "description": "Give the simulation a real time of day: 24-hour demand curves per gateway by day type, plus a calendar of known surges (cruise calls, airport arrival waves, football and concerts, markets, rain). Forecast the next 15/30/60 minutes by running a copy of the engine ahead of the clock, and report predicted bottlenecks with their expected onset time. Blend in Google live delay factors when a key is present.",
       "type": "feat",
-      "status": "pending",
+      "status": "spec_ready",
       "sdd": true,
       "priority": "P1",
       "agent": "typescript-implementer",
-      "sprint": "S3"
+      "sprint": "S3",
+      "spec_approval": {
+        "spec_digest": "77c4bcd99653dd29ce7aea889e0ae8f88f8365432142dc6d7f4a9238e143a461",
+        "task_digest": "f19f0c6319cc4e435232279676692d0b8ff9f613b4194427a3951d8d2429ef68",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: user chose 'All 8, in waves'; reviews deferred to end of app",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-006",
@@ -81,11 +116,18 @@
       "title": "Proactive action plans evaluated before they are applied",
       "description": "For each predicted bottleneck, generate candidate responses (signal plan change, green wave, diversion plan, gateway metering), simulate each one on a copy of the engine and rank them by predicted wait, queue and throughput against doing nothing. The operator sees the comparison, approves a plan and can schedule it; an optional autopilot applies the best plan automatically and rolls it back if the measured result is worse than predicted.",
       "type": "feat",
-      "status": "pending",
+      "status": "spec_ready",
       "sdd": true,
       "priority": "P1",
       "agent": "typescript-implementer",
-      "sprint": "S4"
+      "sprint": "S4",
+      "spec_approval": {
+        "spec_digest": "cbb474137f80fe3b9934d831655bbce7ee37656a3a5272ec0550011ff566f538",
+        "task_digest": "2a300d50bec475f93b61fa98e9ae75bf84ba8141a160f453f82b347b3ef05f3e",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: user chose 'All 8, in waves'; reviews deferred to end of app",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-007",
@@ -93,11 +135,18 @@
       "title": "Traffic stress tests and server load hardening",
       "description": "Stress harness that runs demand at 1.5x-3x, simultaneous incidents and gateway closures against each control mode and fails when vehicles are lost, a queue grows without bound, an approach starves or the network gridlocks without recovering. Server side: validate every POST body, send WebSocket deltas instead of the full state each second (static geometry sent once), drop slow clients, decouple the simulation tick from broadcasting, and set a tick-time budget checked in CI for a network ten times the current size.",
       "type": "feat",
-      "status": "pending",
+      "status": "spec_ready",
       "sdd": true,
       "priority": "P1",
       "agent": "typescript-implementer",
-      "sprint": "S4"
+      "sprint": "S4",
+      "spec_approval": {
+        "spec_digest": "1a7f121579259e00d2c2a07eb40f0b372a85e321f0ae84add17392ba2f57a828",
+        "task_digest": "e4681693782d760a3b4b4b03f220ab331a998422dcb138f8bde2a99b57cc6a7e",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: user chose 'All 8, in waves'; reviews deferred to end of app",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-008",
@@ -105,11 +154,18 @@
       "title": "Multi-source live traffic fusion",
       "description": "Cross-check live traffic from several independent providers instead of trusting Google alone. A provider interface (Google Routes, TomTom Traffic Flow and Incidents, HERE Traffic, DGT DATEX II incidents, weather) where each source is optional and enabled by its own server-side key; per-segment fusion with a confidence score, outlier rejection when sources disagree, staleness handling and fallback to the simulation when no source answers. Keys stay on the server and are never sent to the browser; per-provider quota and request budget. Feeds FEAT-004 (incidents) and FEAT-005 (forecast).",
       "type": "feat",
-      "status": "pending",
+      "status": "in_progress",
       "sdd": true,
       "priority": "P1",
       "agent": "typescript-implementer",
-      "sprint": "S3"
+      "sprint": "S3",
+      "spec_approval": {
+        "spec_digest": "777716b66a2aea7bb959c5743b42b0df175691be722d0dfc7c99b01082a4e6d6",
+        "task_digest": "bc1466312adef6e08c8f599ff729884ea55fc29c0debace5b4bbc5a8b8a3105c",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: user chose 'All 8, in waves'; reviews deferred to end of app",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-009",
@@ -117,7 +173,7 @@
       "title": "Maritime traffic layer from AIS (vessels and connected beacons)",
       "description": "Add the Bay of Palma and the island's ports to the same control room. Ingest live AIS over the network: vessel positions, course, speed, type and destination, plus the status of AIS-equipped aids to navigation (connected beacons and buoys). Show vessels, beacons, port approaches and anchorages on both maps; detect arrivals and compute ETAs for ferries and cruise ships at Palma, Alcudia and other ports; raise alerts for congestion in the approach channel, anchorage occupancy, close-quarters situations and a beacon that stops reporting or is off position. Feed each predicted arrival (ferry vehicle discharge, cruise passenger wave) into the road demand forecast (FEAT-005) and the action planner (FEAT-006) so signal and diversion plans are ready before the ship docks. Advisory only: the app does not command vessels or beacons; orders stay with the port authority. Provider key stays server-side; fall back to scheduled port calls when no AIS feed is available.",
       "type": "feat",
-      "status": "pending",
+      "status": "spec_ready",
       "sdd": true,
       "priority": "P2",
       "agent": "typescript-implementer",

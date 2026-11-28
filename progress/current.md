@@ -2,34 +2,31 @@
 
 ## Active Task
 
-Map scaling + Google live traffic + extended Palma network (direct user request,
-outside the SDD flow; FEAT-001 is still `pending` with no spec).
+Roadmap implementation by sub-agents in waves (shared working tree, file
+ownership per agent). All reviews (`/done`) deferred by the human to the end of
+the app: features stay `in_progress` until the final review.
 
 ## Progress
 
-- [x] Vector map: single island→street projection, cursor-anchored zoom (×0.8–×90),
-      clustering of Palma signals, label collision avoidance, street names at deep zoom
-- [x] Google Maps view: zoom LOD, clusters, fit per scope, live Routes spans drawn
-- [x] `server/googleRoutes.ts`: Routes API (TRAFFIC_ON_POLYLINE) → real road geometry,
-      speed spans, delay factor; server auto-refresh (`GOOGLE_TRAFFIC_REFRESH_SEC`)
-- [x] Network: 25 nodes (15 urban), 40 corridors, 7 PMV (+PMV-07 Marítim → Joan Miró)
-- [x] Tests 12/12, typecheck, build, check.sh pass; screenshots verified vector map
-
-- [x] Deployed to Vercel production: https://proxffic.vercel.app (project `proxffic`,
-      `api/index.ts` + `vercel.json`; API, `/ws` and Google live sync verified). Server keys
-      (`GOOGLE_MAPS_API_KEY`, `TOMTOM_API_KEY`) set as production env vars; no browser key.
+- [x] Specs FEAT-001…FEAT-009 written; FEAT-001…008 approved by MarcMassa
+      (session 2026-11-28, "All 8, in waves"); `maxConcurrent` raised to 8
+- [x] FEAT-009 maritime-traffic spec → `spec_ready` (NOT approved yet)
+- [x] App renamed to Proxffic (UI, README, package, health, DESIGN.md)
+- [x] Deployed to Vercel production: https://proxffic.vercel.app (`api/index.ts`
+      re-exports `server/index.ts` default). Server keys `GOOGLE_MAPS_API_KEY`,
+      `TOMTOM_API_KEY` set as production env vars; no browser key.
+- [ ] Wave 1 running: FEAT-001 (MVP gaps), FEAT-002 (flow model), FEAT-008 phase 1
+      (providers + fusion, no engine/index wiring)
+- [ ] Wave 2 after FEAT-002: FEAT-003, FEAT-004, FEAT-005, FEAT-007; FEAT-008 phase 2
+- [ ] Wave 3: FEAT-006
 
 ## Pending
 
-- Vercel: simulation state lives in one function instance (resets on idle, not shared
-  between instances); control endpoints are public. Browser Maps key not deployed.
-
-- Routes sync verified with a real key in `.env`: 39/40 corridors live.
-  `seg-soller-valldemossa` gets an empty Routes response (no route for its vias): fix the path.
-- Maps JavaScript API not verified in a browser yet (open the Google Maps view)
-- Roadmap FEAT-002…FEAT-008 added as `pending`; state payload is ~272 KB/s per client
-  once corridors are snapped (input for FEAT-007)
-- FEAT-001 spec (`/spec`) and human approval to formalise the work
+- Security review handoff in [handoff.md](handoff.md) (write authorization,
+  Routes quota/credential isolation, command validation) — part of the final review.
+- Vercel: simulation state lives in one function instance (resets on idle, not
+  shared between instances); control endpoints are public.
+- Final review of FEAT-001…008 (architect-qa `/done`) at the end of the app.
 
 ## Blockers
 
@@ -37,5 +34,5 @@ outside the SDD flow; FEAT-001 is still `pending` with no spec).
 
 ## Next Step
 
-Run with a real `GOOGLE_MAPS_API_KEY` (Maps JS + Routes API enabled) and check
-snapped corridors / live chip; then `/spec` FEAT-001.
+When FEAT-002 finishes: transition FEAT-003/004/005/007 to `in_progress` and
+launch wave 2 with FEAT-002's public API in the briefs.
