@@ -78,6 +78,7 @@ Todo es opcional y se define en `.env`. La lista completa, con los límites de c
 | `VITE_GOOGLE_MAPS_API_KEY` | Clave de navegador para Maps JavaScript API: vista Google Maps. También se puede introducir desde el panel |
 | `GOOGLE_TRAFFIC_REFRESH_SEC` | Segundos entre sincronizaciones automáticas (300 por defecto, 0 las desactiva) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Notificaciones con la vista ciudadana cerrada |
+| `AUTOPILOT_ENABLED` | `0` arranca con el piloto automático apagado (en desarrollo) |
 | `PORT` | Puerto del servidor (3001 por defecto) |
 
 Sobre las claves de Google:
@@ -117,6 +118,7 @@ El diseño completo y sus restricciones están en [DESIGN.md](DESIGN.md).
 | `POST /api/panels/auto-overflow` | Activa el desvío recomendado en todos los paneles |
 | `POST /api/optimize` | Optimización global de semáforos y paneles |
 | `POST /api/google-traffic-sync` | Sincroniza con Google (una vez por minuto como máximo) |
+| `GET`, `POST /api/autopilot` | Estado y encendido del piloto automático (en desarrollo, aún no desplegado) |
 | `GET /api/citizen`, `GET /api/citizen/state` | Avisos y estado resumido para la vista ciudadana |
 | `POST`, `DELETE /api/citizen/push-subscriptions` | Alta y baja de notificaciones push |
 
@@ -139,22 +141,22 @@ vercel deploy --prod
 - **Estado completo cada segundo.** Con los corredores ajustados a la calle son unos 272 KB por segundo y cliente.
 - **Notificaciones.** En iPhone solo funcionan con la vista instalada en la pantalla de inicio. Con la vista cerrada dependen de las claves VAPID y de suscripciones guardadas en memoria, así que no son fiables.
 - **Coche.** No hay app nativa de Android Auto ni de CarPlay; el desvío llega al coche cuando el conductor abre la ruta desde el móvil.
-- **Modelo simplificado.** El motor actual reparte el tráfico con proporciones fijas y limita las colas; el nuevo modelo de flujo lo sustituye (ver hoja de ruta).
+- **Funciones en desarrollo.** El modelo de flujo ya mueve el motor, pero ninguna función de la hoja de ruta ha pasado todavía la revisión final. La fusión de fuentes (TomTom, HERE, DGT, meteorología) tiene su código en el repositorio sin estar conectada al servidor.
 
 ## Hoja de ruta
 
-Cada función tiene su especificación en [`specs/`](specs/) y su estado en [`feature_list.json`](feature_list.json). Varias están en desarrollo y su código ya está en el repositorio sin estar aún conectado al servidor.
+Cada función tiene su especificación en [`specs/`](specs/) y su estado en [`feature_list.json`](feature_list.json). Ninguna está cerrada: la revisión final de todas se hará al terminar la aplicación.
 
-| Función | Qué aporta |
-|---|---|
-| Modelo de flujo | Grafo viario con conservación de vehículos y retención hacia atrás |
-| Semáforos actuados | No detener una vía despejada: saltar fases sin demanda |
-| Desvío dinámico | Rutas alternativas entre cualquier par de puntos, incidentes y cortes |
-| Previsión de afluencia | Reloj de 24 horas, calendario de puntas y previsión a 15, 30 y 60 minutos |
-| Planificador de acciones | Planes simulados antes de aplicarse, con piloto automático opcional |
-| Pruebas de estrés | Demanda multiplicada, incidentes simultáneos y robustez del servidor |
-| Fusión de fuentes | Contraste de Google con TomTom, HERE, DGT y meteorología |
-| Tráfico marítimo | Barcos y balizas por AIS, y llegadas de ferris y cruceros como previsión de tráfico |
+| Función | Qué aporta | Estado |
+|---|---|---|
+| Modelo de flujo | Grafo viario con conservación de vehículos y retención hacia atrás | En desarrollo; ya integrado en el motor |
+| Semáforos actuados | No detener una vía despejada: saltar fases sin demanda | En desarrollo |
+| Desvío dinámico | Rutas alternativas entre cualquier par de puntos, incidentes y cortes | En desarrollo |
+| Previsión de afluencia | Reloj de 24 horas, calendario de puntas y previsión a 15, 30 y 60 minutos | En desarrollo |
+| Planificador de acciones | Planes simulados antes de aplicarse, con piloto automático opcional | Especificación pendiente de aprobación; piloto automático por reglas en curso |
+| Pruebas de estrés | Demanda multiplicada, incidentes simultáneos y robustez del servidor | En desarrollo |
+| Fusión de fuentes | Contraste de Google con TomTom, HERE, DGT y meteorología | En desarrollo; proveedores escritos, sin conectar |
+| Tráfico marítimo | Barcos y balizas por AIS, y llegadas de ferris y cruceros como previsión de tráfico | Especificación pendiente de aprobación |
 
 ## Contribuir
 

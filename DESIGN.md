@@ -76,6 +76,10 @@ shared/types.ts — wire contract between server and client
 |-----------|----------------|------------|
 | `server/trafficEngine.ts` | Signal timers, queues, corridor load, PMV diversion, KPIs, events | TypeScript |
 | `server/palmaNetwork.ts` | Static network: nodes, phases, corridors, PMV panels, scenarios, green-wave presets | TypeScript data |
+| `server/network/` | Road graph, conserving flow model, seeded RNG and panel diversion (FEAT-002); used by the engine | TypeScript |
+| `server/planner/` | Rule-based autopilot: candidate plans simulated on an engine clone, applied and rolled back (FEAT-006, in progress) | TypeScript |
+| `server/providers/`, `server/fusion/` | Traffic providers (Google, TomTom, HERE, DGT, weather) and per-segment fusion (FEAT-008, not wired to the server yet) | `fetch` |
+| `server/security/` | Redaction of secrets in logs and errors | TypeScript |
 | `server/googleRoutes.ts` | Routes API client: real road geometry, live speed spans, delay factors | `fetch` |
 | `server/index.ts` | REST commands, WebSocket broadcast, 1 Hz ticker, Google auto-sync | Express 4, `ws` |
 | `shared/types.ts` | Types shared by server and client (`SimulationState` and friends) | TypeScript |
@@ -126,4 +130,6 @@ Google sync (manual / every GOOGLE_TRAFFIC_REFRESH_SEC) ─► Routes API × cor
   network, so 5× speed stays real time (target measured in FEAT-007).
 - **Language**: UI text in Spanish (Catalan street and place names kept);
   code, specs and identifiers in English.
-- **One feature `in_progress`** and spec before code for `sdd: true` features.
+- **Spec before code** for `sdd: true` features. Up to 8 features may be
+  `in_progress` at once (`feature_list.json#rules.maxConcurrent`); each sub-agent
+  owns its files in the shared working tree.
