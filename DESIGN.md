@@ -16,8 +16,9 @@ roads with variable message panels (PMV). Live traffic from Google Maps Platform
 configured; without a key the bundled network and scenarios keep the demo
 working offline.
 
-Users: traffic operators in a control room (desktop browser), and hackathon
-demo audiences.
+Users: traffic operators in a control room (desktop browser), citizens who
+follow diversions on a phone through the read-only citizen view (`/ciutada/`),
+and hackathon demo audiences. The public demo is open: it has no login.
 
 ---
 
@@ -82,6 +83,10 @@ shared/types.ts — wire contract between server and client
 | `client/src/components/GoogleMapsView.tsx` | Google basemap, TrafficLayer, corridors, markers with zoom LOD | Maps JS API |
 | `client/src/components/PalmaSimulationMap.tsx` | Offline SVG map, island→street zoom, clustering, label collision | SVG |
 | `client/src/components/IntersectionInspector.tsx` | Signal timing, PMV control, KPI history, event log | React |
+| `client/src/citizen/` | Citizen view: live advisories, notifications, handoff to Google Maps and Apple Maps | React, service worker |
+| `shared/citizen.ts` | Pure helpers for the citizen view: map links, new-advisory diffing, notification payloads | TypeScript |
+| `server/webPush.ts` | Optional background Web Push (VAPID), in-memory subscriptions | `node:crypto` |
+| `api/index.ts` | Vercel Function entry: re-exports the HTTP server for `/api/*` and `/ws` | Vercel Functions |
 | `server/trafficEngine.test.ts` | Engine and Google parsing tests | `node:test` via `tsx` |
 
 ---
@@ -97,6 +102,11 @@ Google sync (manual / every GOOGLE_TRAFFIC_REFRESH_SEC) ─► Routes API × cor
 
 - Corridor geometry: schematic paths in `palmaNetwork.ts` are the Google
   request vias; the snapped geometry replaces `path` in state.
+- Citizen advisories are derived from engine state (active diversions with
+  their trigger, real Google jams, bottlenecks) and travel in the same state.
+- Deployment: Vercel serves `dist/client` as static files and one function for
+  `/api/*` and `/ws`. State lives in that function instance, so it resets when
+  the instance is recycled and is not shared between instances.
 - Known limit: the full state (including snapped geometry) is broadcast every
   second (~272 KB/s per client). FEAT-007 replaces it with deltas.
 
