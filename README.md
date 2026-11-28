@@ -1,82 +1,59 @@
-# Harness SDD — Agentic Development Framework
+# PalmaFlow · Gestor Inteligente de Tráfico y Semáforos (Palma de Mallorca)
 
-A local-first, CLI-agnostic framework for human/AI collaboration. A canonical
-manifest generates native adapters; specifications and session records provide
-persistent project context. Human review remains necessary. Supported adapter
-entry points: opencode, gemini-cli, claude-code, cursor, and codex.
+Panel web en tiempo real para monitorizar la congestión viaria en **Palma de Mallorca**, detectar **cuellos de botella** y operar la regulación semafórica de los principales corredores arteriales con soporte para **Google Maps API (capa de tráfico en vivo)** y un **simulador cartográfico integrado**.
 
-## Quickstart — 3 steps
+## Características principales
 
-### Step 1 — Export the framework into your repo
+- **Red viaria real de Palma de Mallorca (8 nodos críticos y 12 corredores conectados)**:
+  - `PM-01` Plaça d’Espanya — Avingudes
+  - `PM-02` Porta des Camp — Gabriel Alomar (Ma-19)
+  - `PM-03` Ma-20 Sortida 5B — Carrer d’Aragó
+  - `PM-04` Ma-20 Sortida 3A — Ctra. Valldemossa
+  - `PM-05` Passeig Marítim — Auditòrium
+  - `PM-06` Porto Pi — Dic de l’Oest
+  - `PM-07` Plaça del Progrés — Av. Argentina
+  - `PM-08` Carrer de Manacor — Miquel Dolç
+- **Modos de control semafórico**:
+  - **Manual**: ajuste individual de tiempos de verde por fase, desfase de ciclo y prioridad instantánea.
+  - **Descarga Rápida (+14s)**: alivia un cuello de botella extendiendo la fase más cargada y aumentando la evacuación del corredor.
+  - **Adaptativo IA**: algoritmo tipo Webster / *Max-Pressure* que redistribuye los tiempos de verde dinámicamente según la presión de colas.
+  - **Onda Verda**: sincronización coordinada para *Corredor Marítim — Llevant*, *Anella d’Avingudes* y *Entrada Est (Aragó / Manacor)*.
+- **Doble motor de mapa**:
+  - **Google Maps API**: mapa centrado en Palma con `google.maps.TrafficLayer()` en vivo, marcadores de estado semafórico en tiempo real y sincronización opcional con **Google Routes API (`TRAFFIC_AWARE`)**.
+  - **Mapa Vectorial Simulador**: funciona de forma inmediata sin API key, mostrando la Bahía de Palma, la Via de Cintura Ma-20, velocidad media por tramo y partículas de flujo.
+- **Escenarios de tráfico simulados**: Hora Punta Matinal (`08:15`), Llegada de Cruceros y Passeig Marítim (`11:30`), Lluvia e Incidente en Ma-20 (`18:10`) y Fluidez Nocturna (`22:45`).
 
-```bash
-./.agents/bootstrap.sh export /path/to/your/repo
-cd /path/to/your/repo
-```
+## Arquitectura
 
-`export` copies the portable payload and resets feature history. Do not use `cp -r`: that copies this repository's own specs, progress log, and maintainer files.
+- **Backend**: Node.js + Express + WebSockets (`ws`) + TypeScript (`server/`)
+- **Frontend**: React 19 + TypeScript + Vite (`client/`)
+- **Tipos compartidos**: `shared/types.ts`
 
-### Step 2 — Bootstrap the CLI adapter
+## Puesta en marcha
 
-```bash
-./.agents/bootstrap.sh detect --clis   # Observe which CLIs have evidence in this project
-./.agents/bootstrap.sh --all           # Proposes target_clis from the evidence and asks you to confirm
-./.agents/bootstrap.sh opencode        # Or render just one CLI explicitly
-```
+1. Instalar dependencias:
+   ```bash
+   npm install
+   ```
 
-The confirmed choice is persisted in `target_clis` inside `.agents/agentic.json`, so `--all` never generates adapters for CLIs the project does not use (a Cursor-only project never gets `.claude/` or `GEMINI.md`/`.gemini/`). `./.agents/bootstrap.sh clean` removes stray adapters later.
+2. (Opcional) Configurar clave de Google Maps API:
+   ```bash
+   cp .env.example .env
+   # Añade tu clave en VITE_GOOGLE_MAPS_API_KEY y/o GOOGLE_MAPS_API_KEY
+   ```
+   > También puedes introducir la API Key directamente desde el botón **Google Maps API** dentro del panel web.
 
-### Step 3 — Tell your agent to set up the project
+3. Iniciar en modo desarrollo (API + Frontend con recarga en caliente):
+   ```bash
+   npm run dev
+   ```
+   - Panel web: `http://localhost:5173`
+   - API / WebSocket: `http://localhost:3001`
 
-```
-"Run /init"
-```
-
-The agent reads `.agents/commands/init.md`, walks the SCAFFOLD → IMPLEMENT → REMOVE lifecycle, shapes the manifest to your project's sub-agents, and runs `./check.sh`. You supervise; the agent does the work.
-
-That's it. The agent is now operating under the harness.
-
-> **Manual path:** If you prefer to do Step 3 by hand, see [Template Installation Lifecycle](docs/framework-workflow.md#template-installation-lifecycle).
-
----
-
-## Contributor checks
-
-Requires Python 3 and Bash. The CI target matrix is Ubuntu/macOS with Python
-3.10 and 3.13. Local tests alone do not establish remote matrix compatibility.
-
-```sh
-git config --local core.hooksPath .githooks
-./check.sh
-```
-
-The [pre-commit hook](.githooks/README.md) checks staged authored text against
-20,000 bytes (5,000 tokens using bytes/4), with explicit generated-file exclusions.
-The [quality gateway](docs/quality-checks.md) distinguishes required failures
-from optional checks and does not require pytest merely because tests/ exists.
-
-## Documentation
-
-- [Problem, benefits, and current guarantees](docs/framework-overview.md)
-- [Workflow, scaffold lifecycle, structure, and commands](docs/framework-workflow.md)
-- [Customization and troubleshooting](docs/framework-customization.md)
-- [Human/AI team policy](docs/team-policy.md) and the [workflow contract](docs/workflow-contract.md)
-- [Versions, updates, and rollback](docs/maintenance.md)
-- [What each CLI adapter enforces](docs/compatibility.md)
-- [Trusted repository review](docs/trusted-review.md)
-- [Contributing and releases](CONTRIBUTING.md)
-- [SDD process](docs/sdd.md)
-- [Global architecture](DESIGN.md)
-- [Agent navigation and mandatory gates](AGENTS.md)
-- [Unknown CLI bootstrap](.agents/BOOTSTRAP.md)
-- [Security policy](SECURITY.md)
-
-FEAT-010 is in progress. Shipped: verifiable approvals and evidence gates,
-versioned updates with rollback, and the adapter capability matrix. Not yet
-done: team ownership and handoffs, and stable-release pilot evidence. Native
-plugin packaging (FEAT-009) remains separately unapproved.
-
-## License and authority
-
-See [LICENSE](LICENSE). Maintainer provenance is recorded separately in the
-framework source repository.
+4. Ejecutar tests y compilación de producción:
+   ```bash
+   npm test
+   npm run typecheck
+   npm run build
+   npm start
+   ```
