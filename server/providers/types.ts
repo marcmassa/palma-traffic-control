@@ -3,8 +3,7 @@ import type { LatLng } from '../../shared/types.js';
 /**
  * FEAT-008 provider contract (R1). Every live source implements `Provider` and
  * returns link observations, incidents or weather, each with a source id and a
- * timestamp. Types marked "client-visible" must later move to `shared/types.ts`
- * (`LinkLiveFactor`, `ProviderStatus`, `ProviderStatusKind`, `SuggestedIncident`).
+ * timestamp. Client-visible types are re-exported from `shared/types.ts`.
  */
 
 export type ProviderId = 'google' | 'tomtom' | 'here' | 'dgt' | 'weather';
@@ -91,25 +90,5 @@ export class ProviderError extends Error {
   }
 }
 
-/** Fused per-link result handed to the engine. Client-visible → shared/types.ts. */
-export interface LinkLiveFactor {
-  linkId: string;
-  speedRatio: number;
-  confidence: number;
-  disputed: boolean;
-  sources: string[];
-  source: 'fused' | 'simulation';
-}
-
-/** Client-visible → shared/types.ts. */
-export type ProviderStatusKind = 'ok' | 'degraded' | 'down' | 'quota-exhausted' | 'disabled';
-
-/** Client-visible → shared/types.ts. Never carries a key (R13). */
-export interface ProviderStatus {
-  id: ProviderId;
-  status: ProviderStatusKind;
-  lastSuccessIso?: string;
-  requestsToday: number;
-  dailyLimit: number;
-  lastError?: string;
-}
+// Client-visible types live in shared/types.ts (moved there in phase 2).
+export type { LinkLiveFactor, ProviderStatus, ProviderStatusKind, SuggestedIncident } from '../../shared/types.js';

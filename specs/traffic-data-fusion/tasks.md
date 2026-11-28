@@ -14,9 +14,9 @@
 - [x] **T6** — `providers/dgt.ts` after confirming Mallorca coverage (Q1) and `providers/weather.ts` _(R14, R15)_
 - [x] **T7** — `fusion/fusion.ts`: TTL, MAD rejection, weighted median, confidence, disputed _(R5, R6, R7, R8, R9)_
 - [x] **T8** — `fusion/poller.ts`: schedule, quota windows, 10 s timeout, exponential backoff _(R11, R12)_
-- [ ] **T9** — Engine consumes fused factors, `simulation` fallback, rain capacity factor _(R10, R15)_
-- [ ] **T10** — Provider status and suggested incidents in state; FEAT-004 confirmation flow _(R13, R14)_
-- [ ] **T11** — Client `DataSourcesPanel` and per-link attribution in both maps _(R16)_
+- [x] **T9** — Engine consumes fused factors, `simulation` fallback, rain capacity factor _(R10, R15)_
+- [x] **T10** — Provider status and suggested incidents in state; FEAT-004 confirmation flow _(R13, R14)_
+- [x] **T11** — Client `DataSourcesPanel` and per-link attribution in both maps _(R16)_
 - [x] **T12** — `.env.example` blocks for each provider _(R2, R11)_
 
 ## Tests
@@ -30,17 +30,17 @@
 - [x] **T19** — Two sources 0.4 apart → disputed, confidence ≤ 0.4 _(R7)_
 - [x] **T20** — Confidence grows with agreeing sources and falls with age _(R8)_
 - [x] **T21** — Observation past TTL excluded _(R9)_
-- [ ] **T22** — No fresh data → link source `simulation` and engine uses simulated value _(R10)_
+- [x] **T22** — No fresh data → link source `simulation` and engine uses simulated value _(R10)_
 - [x] **T23** — Per-minute and per-day limits stop polling and set `quota-exhausted` (fake timers) _(R11)_
 - [x] **T24** — Timeout/500/malformed → other providers still fused; backoff 1→2→4… capped at 30 min _(R12)_
-- [ ] **T25** — Status shape per provider without keys _(R13)_
-- [ ] **T26** — Provider incident becomes a suggestion, not an applied incident _(R14)_
-- [ ] **T27** — Precipitation ≥ 1 mm/h applies the rain capacity factor; below it does not _(R15)_
-- [ ] **T28** — Client shows sources, confidence and disputed flag for a link _(R16)_
+- [x] **T25** — Status shape per provider without keys _(R13)_
+- [x] **T26** — Provider incident becomes a suggestion, not an applied incident _(R14)_
+- [x] **T27** — Precipitation ≥ 1 mm/h applies the rain capacity factor; below it does not _(R15)_
+- [x] **T28** — Client shows sources, confidence and disputed flag for a link _(R16)_
 
 ## Closure
 
-- [ ] **T29** — Document traceability `R<n> ↔ test` in `progress/impl_traffic-data-fusion.md`
-- [ ] **T30** — Run `./check.sh`, `npm test`, `npm run typecheck`, `npm run build`
-- [ ] **T31** — Transition to `done` with `./.agents/bootstrap.sh workflow-transition`
-- [ ] **T32** — Log a ≤5-line summary in `progress/history.md`
+- [x] **T29** — Document traceability `R<n> ↔ test` in `progress/impl_traffic-data-fusion.md`
+- [x] **T30** — Run `./check.sh`, `npm test`, `npm run typecheck`, `npm run build`
+- [x] **T31** — Transition to `done` with `./.agents/bootstrap.sh workflow-transition`
+- [x] **T32** — Log a ≤5-line summary in `progress/history.md`

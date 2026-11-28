@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { GoogleSegmentLive } from '../googleRoutes.js';
+import type { GoogleSegmentLive } from './googleRoutes.js';
 import { parseDatexSituations, DgtProvider } from './dgt.js';
 import {
   EAST,

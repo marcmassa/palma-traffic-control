@@ -10,10 +10,12 @@ import {
   Zap,
 } from 'lucide-react';
 import type {
+  ActuationParams,
   CorridorSegment,
   DynamicMessagePanel,
   IntersectionNode,
   KpiPoint,
+  SwitchReason,
   TrafficEvent,
 } from '../../../shared/types';
 
@@ -25,6 +27,8 @@ interface IntersectionInspectorProps {
   intersections: IntersectionNode[];
   segments: CorridorSegment[];
   panels: DynamicMessagePanel[];
+  /** Vehicles waiting to enter the network by origin id (FEAT-002 flow model). */
+  originQueues?: Record<string, number>;
   selectedNode: IntersectionNode;
   selectedPanelId: string | null;
   history: KpiPoint[];
@@ -37,7 +41,7 @@ interface IntersectionInspectorProps {
       phaseDurations?: Record<string, number>;
       cycleOffsetSeconds?: number;
       activePhaseIndex?: number;
-    }
+    } & Partial<ActuationParams>
   ) => Promise<void>;
   onFlushBottleneck: (id: string) => Promise<void>;
   onUpdatePanel: (
@@ -46,6 +50,24 @@ interface IntersectionInspectorProps {
   ) => Promise<void>;
   onAutoOverflowPanels: () => Promise<void>;
 }
+
+/** Actuation defaults and ranges (FEAT-003 R12; the server clamps as well). */
+const DEFAULT_ACTUATION: ActuationParams = { gapSec: 3, allRedSec: 2, maxRedSec: 120 };
+const ACTUATION_INPUTS: Array<{ key: keyof ActuationParams; label: string; min: number; max: number }> = [
+  { key: 'gapSec', label: 'Gap (paso libre)', min: 1, max: 10 },
+  { key: 'allRedSec', label: 'Todo rojo', min: 0, max: 5 },
+  { key: 'maxRedSec', label: 'Rojo máximo', min: 30, max: 300 },
+];
+
+const SWITCH_REASON_LABELS: Record<SwitchReason, string> = {
+  fixed: 'tiempo fijo',
+  'gap-out': 'gap-out (sin llegadas)',
+  'max-out': 'verde máximo',
+  skip: 'fase vacía saltada',
+  'max-red': 'rojo máximo alcanzado',
+  pressure: 'mayor presión',
+  manual: 'orden del operador',
+};
 
 function saturationBadgeClass(sat: number): string {
   if (sat >= 72) return 'badge badge-red';
@@ -59,6 +81,7 @@ export function IntersectionInspector({
   intersections,
   segments,
   panels,
+  originQueues,
   selectedNode,
   selectedPanelId,
   history,
@@ -72,6 +95,8 @@ export function IntersectionInspector({
 }: IntersectionInspectorProps) {
   const [draftDurations, setDraftDurations] = useState<Record<string, number>>({});
   const [draftOffset, setDraftOffset] = useState<number>(selectedNode.cycleOffsetSeconds);
+  const actuation = selectedNode.actuation ?? DEFAULT_ACTUATION;
+  const [draftActuation, setDraftActuation] = useState<ActuationParams>(actuation);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -83,6 +108,10 @@ export function IntersectionInspector({
     setDraftOffset(selectedNode.cycleOffsetSeconds);
   }, [selectedNode.id, selectedNode.cycleOffsetSeconds, selectedNode.phases]);
 
+  useEffect(() => {
+    setDraftActuation(actuation);
+  }, [selectedNode.id, actuation.gapSec, actuation.allRedSec, actuation.maxRedSec]);
+
   const ranked = [...intersections].sort((a, b) => b.saturationPct - a.saturationPct);
 
   async function handleSaveTimings() {
@@ -91,6 +120,7 @@ export function IntersectionInspector({
       await onUpdateTiming(selectedNode.id, {
         phaseDurations: draftDurations,
         cycleOffsetSeconds: draftOffset,
+        ...draftActuation,
       });
     } finally {
       setSaving(false);
@@ -217,15 +247,23 @@ export function IntersectionInspector({
                   {selectedNode.flushRemainingSeconds > 0
                     ? ` · Descarga activa (${selectedNode.flushRemainingSeconds}s)`
                     : ''}
+                  {selectedNode.signalColor === 'ALL_RED' ? ' · Todo rojo' : ''}
                 </div>
+                {selectedNode.lastSwitchReason && (
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                    Último cambio: {SWITCH_REASON_LABELS[selectedNode.lastSwitchReason]}
+                  </div>
+                )}
               </div>
 
               <div
                 className="traffic-light-housing"
                 role="img"
-                aria-label={`Semáforo en ${selectedNode.signalColor}`}
+                aria-label={`Semáforo en ${selectedNode.signalColor === 'ALL_RED' ? 'TODO ROJO' : selectedNode.signalColor}`}
               >
-                <span className={`bulb red ${selectedNode.signalColor === 'RED' ? 'lit' : ''}`} />
+                <span
+                  className={`bulb red ${selectedNode.signalColor === 'RED' || selectedNode.signalColor === 'ALL_RED' ? 'lit' : ''}`}
+                />
                 <span className={`bulb amber ${selectedNode.signalColor === 'AMBER' ? 'lit' : ''}`} />
                 <span className={`bulb green ${selectedNode.signalColor === 'GREEN' ? 'lit' : ''}`} />
               </div>
@@ -240,11 +278,15 @@ export function IntersectionInspector({
               Descarga Rápida de Cuello de Botella (+14s verde)
             </button>
 
+            <NodeFlowSummary node={selectedNode} segments={segments} originQueues={originQueues} />
+
             {selectedNode.phases.map((phase, idx) => {
               const isActive = idx === selectedNode.activePhaseIndex;
               const pct = Math.min(100, Math.round((phase.queueVehicles / 60) * 100));
               const barColor = pct >= 70 ? '#ef4444' : pct >= 45 ? '#f59e0b' : '#22c55e';
               const greenVal = draftDurations[phase.id] ?? phase.greenSeconds;
+              const redWait = selectedNode.redWaitSeconds?.[idx] ?? 0;
+              const redPct = Math.min(100, Math.round((redWait / actuation.maxRedSec) * 100));
               const sliderId = `slider-${selectedNode.id}-${phase.id}`;
 
               return (
@@ -273,6 +315,25 @@ export function IntersectionInspector({
                       style={{ inlineSize: `${pct}%`, background: barColor }}
                     />
                   </div>
+
+                  {redWait > 0 && (
+                    <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>
+                      Espera en rojo: {redWait}s / {actuation.maxRedSec}s
+                      <div
+                        className="queue-bar-track"
+                        role="meter"
+                        aria-label={`Espera en rojo de ${phase.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={actuation.maxRedSec}
+                        aria-valuenow={redWait}
+                      >
+                        <div
+                          className="queue-bar-fill"
+                          style={{ inlineSize: `${redPct}%`, background: redPct >= 80 ? '#ef4444' : '#f59e0b' }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <div className="slider-row">
                     <label htmlFor={sliderId}>Verde:</label>
@@ -313,6 +374,23 @@ export function IntersectionInspector({
                 {draftOffset}s
               </span>
             </div>
+
+            {ACTUATION_INPUTS.map(({ key, label, min, max }) => (
+              <div className="slider-row" key={key}>
+                <label htmlFor={`${key}-${selectedNode.id}`}>{label}:</label>
+                <input
+                  id={`${key}-${selectedNode.id}`}
+                  type="range"
+                  min={min}
+                  max={max}
+                  value={draftActuation[key]}
+                  onChange={(e) => setDraftActuation((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+                />
+                <span style={{ fontFamily: 'var(--font-mono)', minInlineSize: 34, textAlign: 'end' }}>
+                  {draftActuation[key]}s
+                </span>
+              </div>
+            ))}
 
             <button
               type="button"
@@ -529,5 +607,46 @@ export function IntersectionInspector({
         </section>
       )}
     </aside>
+  );
+}
+
+/** Read-only flow model view of a node: link occupancy and origin entry queues (FEAT-002). */
+function NodeFlowSummary({
+  node,
+  segments,
+  originQueues,
+}: {
+  node: IntersectionNode;
+  segments: CorridorSegment[];
+  originQueues?: Record<string, number>;
+}) {
+  const links = segments.filter(
+    (s) => (s.fromId === node.id || s.toId === node.id) && s.occupancyPct !== undefined
+  );
+  const entryQueue = node.phases.reduce(
+    (acc, _p, idx) => acc + (originQueues?.[`local:${node.id}:${idx}`] ?? 0),
+    0
+  );
+  if (links.length === 0 && entryQueue === 0) return null;
+  return (
+    <div className="phase-box" aria-label="Ocupación de tramos y colas de entrada">
+      <div style={{ fontSize: '0.78rem', fontWeight: 700 }}>Tramos y colas de entrada</div>
+      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+        En espera para entrar: {Math.round(entryQueue)} veh
+      </div>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: '0.7rem' }}>
+        {links.map((s) => (
+          <li key={s.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ minInlineSize: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {s.toId === node.id ? '→' : '←'} {s.name}
+            </span>
+            <span style={{ fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
+              {Math.round(s.occupancyPct ?? 0)}% · {Math.round(s.vehiclesOnLink ?? 0)}/
+              {s.storageVeh ?? '?'} veh
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -94,6 +94,9 @@ test('R2: GREEN reaching zero shows AMBER for 3 s, then the next phase gets GREE
   stepN(engine, 2);
   assert.equal(get().signalColor, 'AMBER', 'still amber before 3 s');
   engine.step(1);
+  // FEAT-003 R8: AMBER is followed by ALL_RED (default 2 s) before the next green.
+  assert.equal(get().signalColor, 'ALL_RED');
+  stepN(engine, 2);
   const next = get();
   assert.equal(next.signalColor, 'GREEN');
   assert.equal(next.activePhaseIndex, (start.activePhaseIndex + 1) % start.phases.length);

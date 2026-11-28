@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Compass,
   Cpu,
   GitFork,
@@ -23,6 +24,11 @@ import { GoogleKeyModal } from './components/GoogleKeyModal';
 import { GoogleMapsView } from './components/GoogleMapsView';
 import { IntersectionInspector, type InspectorTab } from './components/IntersectionInspector';
 import { PalmaSimulationMap } from './components/PalmaSimulationMap';
+import { ForecastTimeline, predictedBottleneckMap, type NewSurgeInput } from './components/ForecastTimeline';
+import { buildRouteOverlay, RouteOverlayLegend, type RouteSelection } from './components/RouteOverlay';
+import { RoutePanel } from './components/RoutePanel';
+import { DataSourcesPanel } from './components/DataSourcesPanel';
+import { StateStore, WS_PROTOCOL_VERSION } from './net/stateStore';
 
 const STORAGE_GMAPS_KEY = 'proxffic_gmaps_key';
 /** Key name used before the Proxffic rename; read once so a saved key is not lost. */
@@ -55,6 +61,8 @@ export function App() {
   const [showCorridors, setShowCorridors] = useState(true);
   const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  /** FEAT-004 R14: routes of the selected plan or route query, drawn on both maps. */
+  const [routeSelection, setRouteSelection] = useState<RouteSelection | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
   const announce = useCallback((msg: string) => {
@@ -74,26 +82,25 @@ export function App() {
 
     function connectWs() {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws?v=${WS_PROTOCOL_VERSION}`);
       wsRef.current = ws;
+      // v2 protocol: one init with the static network, then sequenced deltas (FEAT-007).
+      const store = new StateStore({
+        send: (data) => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(data);
+        },
+        onState: (next) => {
+          if (active) setState(next);
+        },
+      });
 
       ws.onopen = () => {
         if (active) setConnected(true);
       };
 
       ws.onmessage = (event) => {
-        if (!active) return;
-        try {
-          const parsed = JSON.parse(event.data as string) as {
-            type: string;
-            data: SimulationState;
-          };
-          if (parsed.type === 'state' && parsed.data) {
-            setState(parsed.data);
-          }
-        } catch {
-          // ignore malformed messages
-        }
+        if (!active || typeof event.data !== 'string') return;
+        store.handleMessage(event.data);
       };
 
       ws.onclose = () => {
@@ -174,6 +181,9 @@ export function App() {
       phaseDurations?: Record<string, number>;
       cycleOffsetSeconds?: number;
       activePhaseIndex?: number;
+      gapSec?: number;
+      allRedSec?: number;
+      maxRedSec?: number;
     }
   ) {
     const res = await postJson<{ state: SimulationState }>(
@@ -188,6 +198,41 @@ export function App() {
     const res = await postJson<{ state: SimulationState }>(`/api/intersections/${id}/flush`);
     setState(res.state);
     announce(`Descarga rápida activada en ${id}`);
+  }
+
+  // FEAT-005: simulated clock, surge calendar and forecast.
+  async function sendJson(method: 'POST' | 'DELETE', url: string, body?: unknown): Promise<void> {
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(err.error || `Error HTTP ${res.status}`);
+    }
+    const fresh = await fetch('/api/state');
+    if (fresh.ok) setState((await fresh.json()) as SimulationState);
+  }
+
+  async function handleSetClock(iso: string) {
+    await sendJson('POST', '/api/clock', { iso });
+    announce(`Reloj simulado ajustado a ${iso.replace('T', ' ')}`);
+  }
+
+  async function handleAddSurge(surge: NewSurgeInput) {
+    await sendJson('POST', '/api/calendar', surge);
+    announce(`Evento añadido: ${surge.label}`);
+  }
+
+  async function handleRemoveSurge(id: string) {
+    await sendJson('DELETE', `/api/calendar/${encodeURIComponent(id)}`);
+    announce('Evento eliminado del calendario');
+  }
+
+  async function handleRunForecast() {
+    await sendJson('POST', '/api/forecast');
+    announce('Previsión recalculada');
   }
 
   function handleSelectIntersection(id: string) {
@@ -237,6 +282,12 @@ export function App() {
     if (!state) return null;
     return state.intersections.find((n) => n.id === selectedId) ?? state.intersections[0];
   }, [state, selectedId]);
+
+  const segmentsForOverlay = state?.segments;
+  const routeOverlay = useMemo(
+    () => buildRouteOverlay(routeSelection, segmentsForOverlay ?? []),
+    [routeSelection, segmentsForOverlay]
+  );
 
   // Only the worst nodes go on the quick bar so it never covers the map
   const quickBarNodes = useMemo(() => {
@@ -420,6 +471,14 @@ export function App() {
               </button>
               <button
                 type="button"
+                aria-pressed={state.mode === 'actuated'}
+                onClick={() => handleModeChange('actuated')}
+              >
+                <Activity size={12} style={{ marginInlineEnd: 4, verticalAlign: -1 }} aria-hidden="true" />
+                Actuado
+              </button>
+              <button
+                type="button"
                 aria-pressed={state.mode === 'green-wave'}
                 onClick={() => handleModeChange('green-wave')}
               >
@@ -524,6 +583,21 @@ export function App() {
               Corredores
             </button>
 
+            {state.autopilot && (
+              <span
+                className={`live-chip ${state.autopilot.enabled ? 'on' : ''}`}
+                title={
+                  state.autopilot.lastDecision?.summary ??
+                  'Piloto automático: evalúa planes sobre copias del motor antes de aplicarlos'
+                }
+              >
+                <span className="live-dot" aria-hidden="true" />
+                {state.autopilot.enabled
+                  ? `Piloto auto · ${state.autopilot.activePlans.length} activos · ${state.autopilot.applied} aplicados`
+                  : 'Piloto auto: apagado'}
+              </span>
+            )}
+
             <span
               className={`live-chip ${state.googleLiveSegments > 0 ? 'on' : ''} ${liveSyncError ? 'error' : ''}`}
               title={
@@ -586,6 +660,7 @@ export function App() {
               onSelectIntersection={handleSelectIntersection}
               onSelectPanel={handleSelectPanel}
               onFallbackToVectorMap={() => setMapEngine('vector')}
+              routeOverlay={routeOverlay}
             />
           ) : (
             <PalmaSimulationMap
@@ -598,6 +673,16 @@ export function App() {
               onSelectIntersection={handleSelectIntersection}
               onSelectPanel={handleSelectPanel}
               showCorridors={showCorridors}
+              predictedBottlenecks={predictedBottleneckMap(state.forecast)}
+              routeOverlay={routeOverlay}
+            />
+          )}
+
+          {routeSelection && (
+            <RouteOverlayLegend
+              title={routeSelection.title}
+              lines={routeOverlay}
+              onClear={() => setRouteSelection(null)}
             />
           )}
 
@@ -618,6 +703,10 @@ export function App() {
               <span className="legend-swatch" style={{ background: '#22d3ee' }} />
               Ruta alternativa con desvío
             </span>
+            <span className="legend-item">
+              <span className="legend-swatch" style={{ background: '#a78bfa' }} />
+              Cuello previsto (60 min)
+            </span>
             {!googleMapsKey && (
               <button
                 type="button"
@@ -630,6 +719,50 @@ export function App() {
             )}
           </div>
         </div>
+
+        <ForecastTimeline
+          forecast={state.forecast}
+          accuracy={state.forecastAccuracy}
+          calendar={state.calendar}
+          simDateTime={state.simDateTime}
+          dayType={state.dayType}
+          intersections={state.intersections}
+          onSelectIntersection={handleSelectIntersection}
+          onSetClock={handleSetClock}
+          onAddSurge={handleAddSurge}
+          onRemoveSurge={handleRemoveSurge}
+          onRunForecast={handleRunForecast}
+        />
+
+        <RoutePanel
+          intersections={state.intersections}
+          segments={state.segments}
+          panels={state.panels}
+          incidents={state.incidents}
+          activePlans={state.activePlans}
+          onSelectionChange={setRouteSelection}
+          onStateChanged={() => {
+            void fetch('/api/state')
+              .then((res) => (res.ok ? (res.json() as Promise<SimulationState>) : null))
+              .then((fresh) => {
+                if (fresh) setState(fresh);
+              });
+          }}
+        />
+
+        <DataSourcesPanel
+          providers={state.providers}
+          segments={state.segments}
+          suggestedIncidents={state.suggestedIncidents}
+          weather={state.weather}
+          onStateChanged={() => {
+            void fetch('/api/state')
+              .then((res) => (res.ok ? (res.json() as Promise<SimulationState>) : null))
+              .then((fresh) => {
+                if (fresh) setState(fresh);
+              });
+          }}
+        />
       </main>
 
       {/* Right Bottleneck, Signal & PMV Diversion Inspector */}
@@ -638,6 +771,7 @@ export function App() {
         onTabChange={setInspectorTab}
         intersections={state.intersections}
         segments={state.segments}
+        originQueues={state.originQueues}
         panels={state.panels}
         selectedNode={selectedNode}
         selectedPanelId={selectedPanelId}

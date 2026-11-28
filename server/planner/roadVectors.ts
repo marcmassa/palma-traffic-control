@@ -22,6 +22,7 @@ export interface RoadVector {
   lengthM: number;
   travelSec: number;
   loadPct: number;
+  capacityVehPerMin: number;
   /** Vehicles per minute the corridor can still absorb. */
   spareVehPerMin: number;
 }
@@ -70,6 +71,7 @@ export function buildRoadVectors(segments: CorridorSegment[]): RoadVectorGraph {
       lengthM,
       travelSec: Math.max(1, seg.travelTimeSec),
       loadPct: seg.currentLoadPct,
+      capacityVehPerMin: seg.capacityVehPerMin,
       spareVehPerMin: Math.max(0, seg.capacityVehPerMin * (1 - seg.currentLoadPct / 100)),
     };
     vectors.set(seg.id, vector);
@@ -189,9 +191,12 @@ export function promoteRedirections(
   g: RoadVectorGraph,
   bottleneckId: string,
   panels: DynamicMessagePanel[],
-  maxDepth = 3
+  maxDepth = 3,
+  /** Saturation of the bottleneck node: queues build at the stop line, not on the link. */
+  bottleneckSaturationPct = 0
 ): PromotedRedirection[] {
-  const inbound = (g.in.get(bottleneckId) ?? []).filter((v) => v.loadPct >= 60);
+  const congestion = (v: RoadVector) => Math.max(v.loadPct, bottleneckSaturationPct);
+  const inbound = (g.in.get(bottleneckId) ?? []).filter((v) => congestion(v) >= 60);
   if (inbound.length === 0) return [];
   const exits = new Set((g.out.get(bottleneckId) ?? []).map((v) => v.to));
   if (exits.size === 0) return [];
@@ -211,7 +216,7 @@ export function promoteRedirections(
     // The congested approach this panel feeds: the inbound vector reached from its primary.
     const congested =
       inbound.find((v) => v.segmentId === panel.primarySegmentId) ??
-      inbound.sort((a, b) => b.loadPct - a.loadPct)[0];
+      [...inbound].sort((a, b) => b.loadPct - a.loadPct)[0];
 
     const alternatives = dfsAlternatives(
       g,
@@ -231,9 +236,10 @@ export function promoteRedirections(
     const savingSec = primarySec - best.travelSec;
     if (savingSec < 60 || savingSec < primarySec * 0.1 || best.minSpareVehPerMin <= 0) continue;
 
-    const primaryFlow = Math.max(1, (primary.loadPct / 100) * 40); // veh/min estimate
+    // Flow reaching the panel (veh/min): at least 30 % of the primary's capacity.
+    const primaryFlow = Math.max(1, primary.capacityVehPerMin * Math.max(0.3, primary.loadPct / 100));
     const capPct = ((0.8 * best.minSpareVehPerMin) / primaryFlow) * 100;
-    const needPct = Math.min(100, (congested.loadPct - 70) * 2.5);
+    const needPct = Math.min(100, (congestion(congested) - 70) * 2.5);
     const diversionPct = Math.round(Math.max(0, Math.min(panel.maxDiversionPct, capPct, needPct)));
     if (diversionPct < 5) continue;
 

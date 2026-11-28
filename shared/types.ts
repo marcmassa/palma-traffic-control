@@ -1,6 +1,17 @@
-export type SignalColor = 'GREEN' | 'AMBER' | 'RED';
+/** `ALL_RED` = clearance after AMBER (FEAT-003); old clients render it as red. */
+export type SignalColor = 'GREEN' | 'AMBER' | 'ALL_RED' | 'RED';
 
-export type ControlMode = 'manual' | 'adaptive' | 'green-wave';
+export type ControlMode = 'manual' | 'adaptive' | 'green-wave' | 'actuated';
+
+/** Why a signal changed phase (FEAT-003). */
+export type SwitchReason = 'fixed' | 'gap-out' | 'max-out' | 'skip' | 'max-red' | 'pressure' | 'manual';
+
+/** Per-intersection actuation parameters (FEAT-003); defaults gap 3 s, all-red 2 s, max red 120 s. */
+export interface ActuationParams {
+  gapSec: number;
+  allRedSec: number;
+  maxRedSec: number;
+}
 
 export type GreenWaveCorridorId = 'maritim-llevant' | 'avingudes-ring' | 'arago-manacor';
 
@@ -52,6 +63,15 @@ export interface IntersectionNode {
   cycleOffsetSeconds: number;
   flushRemainingSeconds: number;
   phases: TrafficPhase[];
+  /** Signal control (FEAT-003): actuation parameters, last switch reason, red wait per phase. */
+  actuation?: ActuationParams;
+  lastSwitchReason?: SwitchReason;
+  /** Simulated second of the last phase change. */
+  lastSwitchAtSec?: number;
+  /** Seconds each phase with demand has waited for green (0 for the green phase). */
+  redWaitSeconds?: number[];
+  /** Seconds the current phase has been green. */
+  greenElapsedSeconds?: number;
 }
 
 /** Speed category reported by Google Routes API (TRAFFIC_ON_POLYLINE). */
@@ -86,6 +106,12 @@ export interface CorridorSegment {
   liveDurationSec?: number;
   staticDurationSec?: number;
   liveDistanceMeters?: number;
+  /** FEAT-008 R10/R16: where the link's live value comes from, and how much to trust it. */
+  liveSource?: 'fused' | 'simulation';
+  /** Provider ids fused for this link (empty for `simulation`). */
+  liveSources?: string[];
+  liveConfidence?: number;
+  liveDisputed?: boolean;
   /** Flow model (FEAT-002): link geometry and storage. */
   lengthMeters?: number;
   lanes?: number;
@@ -193,6 +219,197 @@ export interface CitizenAdvisory {
   route?: AdvisoryRoute;
 }
 
+/** Rule-based autopilot (FEAT-006) status. */
+export interface AutopilotStatus {
+  enabled: boolean;
+  activePlans: Array<{
+    id: string;
+    label: string;
+    bottleneckId: string;
+    appliedAtSec: number;
+    predictedScore: number;
+  }>;
+  lastDecision: { atSec: number; summary: string } | null;
+  applied: number;
+  rolledBack: number;
+}
+
+/** One change a plan makes (FEAT-006). */
+export type PlanAction =
+  /** Retime a node's greens (phase id → seconds); optional global mode; `flush` = quick discharge. */
+  | { kind: 'signal-plan'; nodeId: string; greens: Record<string, number>; mode?: ControlMode; flush?: boolean }
+  | { kind: 'green-wave'; corridorId: GreenWaveCorridorId }
+  /**
+   * FEAT-004 diversion plan for `targetLinkId` (recomputed fresh when applied), or
+   * explicit panel settings promoted over road vectors (BFS/DFS) when `panels` is set.
+   */
+  | { kind: 'diversion'; planId: string; targetLinkId?: string; panels?: Array<{ panelId: string; diversionPct: number }> }
+  | { kind: 'metering'; originId: string; maxVehPerMin: number };
+
+export type PlanActionKind = PlanAction['kind'];
+
+/** A named set of actions with a start time and a duration (FEAT-006). */
+export interface CandidatePlan {
+  id: string;
+  bottleneckNodeId: string;
+  label: string;
+  kind: PlanActionKind;
+  actions: PlanAction[];
+  startIso: string;
+  durationMin: number;
+}
+
+/** Predicted (or measured) network cost of one run over the horizon (FEAT-006 R4). */
+export interface RunMetrics {
+  delayVehH: number;
+  originQueueVehH: number;
+  /** delayVehH + 0.5 × originQueueVehH. */
+  score: number;
+  avgWaitSec: number;
+  peakQueue: number;
+  throughputVehH: number;
+  /** Cumulative score at the end of each simulated minute. */
+  scoreByMinute?: number[];
+}
+
+export interface PlanEvaluation {
+  planId: string;
+  metrics: RunMetrics;
+  /** (baseline − score) / baseline × 100. */
+  improvementPct: number;
+  recommended: boolean;
+  rank: number;
+}
+
+/** Candidates for one predicted bottleneck, evaluated against doing nothing (FEAT-006). */
+export interface PlanGroup {
+  bottleneckNodeId: string;
+  forecastCreatedAtIso?: string;
+  evaluatedAtIso: string;
+  evaluatedAtSimSec: number;
+  horizonMin: number;
+  candidates: CandidatePlan[];
+  baseline: RunMetrics;
+  results: PlanEvaluation[];
+  wallMs: number;
+  /** The evaluation hit its wall-time budget; `results` are partial. */
+  truncated: boolean;
+}
+
+export type ScheduledPlanStatus = 'scheduled' | 'active' | 'expired' | 'reverted' | 'cancelled';
+
+/** A plan the operator (or the autopilot) applied or scheduled (FEAT-006). */
+export interface ScheduledPlan {
+  id: string;
+  plan: CandidatePlan;
+  startIso: string;
+  operator: string;
+  source: 'operator' | 'autopilot';
+  status: ScheduledPlanStatus;
+  appliedAtIso?: string;
+  endsAtIso?: string;
+}
+
+export interface PlannerState {
+  groups: PlanGroup[];
+  scheduled: ScheduledPlan[];
+  active: ScheduledPlan[];
+  /** Last finished plans, newest first. */
+  recent: ScheduledPlan[];
+}
+
+/** A route on the road graph (FEAT-004): a loopless sequence of links. */
+export interface Route {
+  id: string;
+  linkIds: string[];
+  /** Travel time with live (or simulated) link costs, in seconds. */
+  liveSec: number;
+  freeFlowSec: number;
+  lengthM: number;
+  name: string;
+}
+
+/** A closure or capacity reduction on one link (FEAT-004). */
+export interface Incident {
+  id: string;
+  linkId: string;
+  type: 'closure' | 'capacity';
+  /** Share of the link's capacity left (0 for a closure). */
+  capacityFactor: number;
+  createdAtSimSec: number;
+  endsAtSimSec?: number;
+  source: 'operator' | string;
+}
+
+/** What one PMV panel does in a diversion plan (FEAT-004). */
+export interface PanelSetting {
+  panelId: string;
+  diversionPct: number;
+  advertisedRouteId: string;
+  message: string;
+  /** Time the advertised route saves over the panel's primary route, in seconds. */
+  savingSec?: number;
+  /** Diverted vehicles per minute this setting puts on the advertised route. */
+  divertedVehPerMin?: number;
+}
+
+/** Coordinated panel settings that move traffic away from one link (FEAT-004). */
+export interface DiversionPlan {
+  id: string;
+  targetLinkId: string;
+  primary: Route;
+  alternatives: Route[];
+  settings: PanelSetting[];
+  expectedSavingSec: number;
+  reason: string;
+  /** Simulated second the plan was computed at (stale after 60 s). */
+  createdAtSimSec?: number;
+  /** Panel id → link ids of that panel's primary route through the target link. */
+  panelPrimaryLinkIds?: Record<string, string[]>;
+}
+
+/** Day type of the simulated date (FEAT-005). */
+export type DayType = 'weekday' | 'saturday' | 'sunday-holiday';
+
+export type SurgeType = 'cruise' | 'airport-wave' | 'football' | 'concert' | 'market' | 'rain' | 'custom';
+
+/** A calendar event multiplying the demand of named origins in a time window (FEAT-005). */
+export interface Surge {
+  id: string;
+  type: SurgeType;
+  label: string;
+  startIso: string;
+  endIso: string;
+  /** Origin ids (`local:<node>:<phase>`) or node ids (every origin of that node). */
+  originIds: string[];
+  multiplier: number;
+}
+
+export interface PredictedBottleneck {
+  nodeId: string;
+  onsetIso: string;
+  /** Simulated minutes from the forecast start to the onset. */
+  onsetMin?: number;
+  peakSaturationPct: number;
+  peakQueue: number;
+}
+
+/** Simulation-ahead forecast of the next 60 simulated minutes (FEAT-005). */
+export interface Forecast {
+  createdAtIso: string;
+  horizonsMin: [15, 30, 60];
+  /** One saturation value per simulated minute (index 0 = minute 1). */
+  saturationByNode: Record<string, number[]>;
+  bottlenecks: PredictedBottleneck[];
+  usedLiveData: boolean;
+  wallMs: number;
+}
+
+/** Mean absolute forecast error per horizon over the last 24 simulated hours (FEAT-005). */
+export interface ForecastAccuracy {
+  horizons: Array<{ horizonMin: 15 | 30 | 60; meanAbsErrorPct: number | null; samples: number }>;
+}
+
 export interface SimulationState {
   tick: number;
   simTimeLabel: string;
@@ -212,10 +429,175 @@ export interface SimulationState {
   segments: CorridorSegment[];
   panels: DynamicMessagePanel[];
   events: TrafficEvent[];
+  /** Autopilot status (FEAT-006); absent when the server runs without it. */
+  autopilot?: AutopilotStatus;
+  /** Action planner: evaluated candidates, scheduled and active plans (FEAT-006). */
+  planner?: PlannerState;
+  /** Gateway metering caps in force, veh/min by origin id (FEAT-006 R2). */
+  metering?: Record<string, number>;
   /** Flow model vehicle totals (FEAT-002). */
   totals?: NetworkTotals;
   /** Vehicles waiting to enter the network, by origin id (FEAT-002). */
   originQueues?: Record<string, number>;
+  /** Active incidents on links (FEAT-004). */
+  incidents?: Incident[];
+  /** Diversion plans currently applied (FEAT-004). */
+  activePlans?: DiversionPlan[];
+  /** Simulated local date-time, ISO-8601 Europe/Madrid (FEAT-005). */
+  simDateTime?: string;
+  dayType?: DayType;
+  /** Surge calendar (FEAT-005). */
+  calendar?: Surge[];
+  /** Latest inflow forecast (FEAT-005). */
+  forecast?: Forecast;
+  forecastAccuracy?: ForecastAccuracy;
   /** Active citizen advisories, newest first within each kind (diversions first). */
   advisories: CitizenAdvisory[];
+  /** Live data providers and their health, without keys (FEAT-008 R13). */
+  providers?: ProviderStatus[];
+  /** Provider incidents awaiting operator confirmation (FEAT-008 R14). */
+  suggestedIncidents?: SuggestedIncident[];
+  /** Weather over Palma and the capacity factor it implies (FEAT-008 R15). */
+  weather?: WeatherState;
 }
+
+// ── Live data fusion (FEAT-008) ─────────────────────────────────────────────
+
+/** Fused per-link live value handed to the engine (R5–R10). */
+export interface LinkLiveFactor {
+  linkId: string;
+  /** live / free-flow speed, 0–1.5. */
+  speedRatio: number;
+  confidence: number;
+  disputed: boolean;
+  sources: string[];
+  source: 'fused' | 'simulation';
+}
+
+export type ProviderStatusKind = 'ok' | 'degraded' | 'down' | 'quota-exhausted' | 'disabled';
+
+/** One live data provider's health. Never carries a key (R13). */
+export interface ProviderStatus {
+  id: 'google' | 'tomtom' | 'here' | 'dgt' | 'weather';
+  status: ProviderStatusKind;
+  lastSuccessIso?: string;
+  requestsToday: number;
+  dailyLimit: number;
+  lastError?: string;
+}
+
+/** A provider incident matched to a link, shown for confirmation; never applied on its own (R14). */
+export interface SuggestedIncident {
+  id: string;
+  source: string;
+  externalId: string;
+  linkId: string;
+  type: 'closure' | 'capacity';
+  capacityFactor: number;
+  description: string;
+  observedAtIso: string;
+  untilIso?: string;
+}
+
+export interface WeatherState {
+  source: string;
+  precipitationMmH: number;
+  observedAtIso: string;
+  /** True while precipitation ≥ 1 mm/h (R15). */
+  raining: boolean;
+  /** Capacity factor applied to every link (1 when dry). */
+  capacityFactor: number;
+}
+
+// ── WebSocket protocol v2 (FEAT-007 R9–R11) ─────────────────────────────────
+
+/** Fields of a node that never change while the server runs. */
+export type StaticNodeKey = 'id' | 'code' | 'name' | 'district' | 'description' | 'kind' | 'highwayCode' | 'lat' | 'lng';
+export type StaticPhaseKey = 'id' | 'name' | 'directionLabel' | 'minGreenSeconds' | 'maxGreenSeconds';
+/** Corridor geometry and its Google snapping: changes only on a live sync. */
+export type StaticLinkKey =
+  | 'id'
+  | 'name'
+  | 'highwayCode'
+  | 'scope'
+  | 'fromId'
+  | 'toId'
+  | 'fromPhaseIndex'
+  | 'toPhaseIndex'
+  | 'path'
+  | 'capacityVehPerMin'
+  | 'freeFlowTimeSec'
+  | 'snappedToRoad'
+  | 'liveSpans'
+  | 'liveDurationSec'
+  | 'staticDurationSec'
+  | 'liveDistanceMeters'
+  | 'lengthMeters'
+  | 'lanes'
+  | 'storageVeh';
+export type StaticPanelKey =
+  | 'id'
+  | 'code'
+  | 'name'
+  | 'locationName'
+  | 'lat'
+  | 'lng'
+  | 'sourceNodeId'
+  | 'primarySegmentId'
+  | 'primaryLabel'
+  | 'alternativeSegmentId'
+  | 'alternativeLabel'
+  | 'maxDiversionPct';
+
+export type StaticPhase = Pick<TrafficPhase, StaticPhaseKey>;
+export type DynamicPhase = Omit<TrafficPhase, StaticPhaseKey>;
+export type StaticNode = Pick<IntersectionNode, StaticNodeKey> & { phases: StaticPhase[] };
+export type DynamicNode = Omit<IntersectionNode, StaticNodeKey | 'phases'> & { phases: DynamicPhase[] };
+export type StaticLink = Pick<CorridorSegment, StaticLinkKey>;
+export type DynamicLink = Omit<CorridorSegment, StaticLinkKey>;
+export type StaticPanel = Pick<DynamicMessagePanel, StaticPanelKey>;
+export type DynamicPanel = Omit<DynamicMessagePanel, StaticPanelKey>;
+
+/** Static network sent once per connection (R9), in display order. */
+export interface StaticNetwork {
+  intersections: StaticNode[];
+  segments: StaticLink[];
+  panels: StaticPanel[];
+}
+
+/** Every top-level state field that is not an entity list, the KPIs or the events. */
+export type SimMeta = Omit<SimulationState, 'intersections' | 'segments' | 'panels' | 'kpis' | 'events'>;
+
+/** Dynamic state keyed by entity id, numbers rounded to display precision. */
+export interface DynamicState {
+  intersections: Record<string, DynamicNode>;
+  segments: Record<string, DynamicLink>;
+  panels: Record<string, DynamicPanel>;
+  kpis: NetworkKPIs;
+  events: TrafficEvent[];
+  meta: SimMeta;
+}
+
+/** Changed fields only; `null` removes a field that is no longer present. */
+export type FieldPatch<T> = { [K in keyof T]?: T[K] | null };
+
+/** Only the entries and fields that changed since the client's last sequence (R10). */
+export interface DeltaPatch {
+  intersections?: Record<string, FieldPatch<DynamicNode>>;
+  segments?: Record<string, FieldPatch<DynamicLink>>;
+  panels?: Record<string, FieldPatch<DynamicPanel>>;
+  kpis?: FieldPatch<NetworkKPIs>;
+  /** New events only, newest first (prepended to the client's list). */
+  events?: TrafficEvent[];
+  /** Full event list, when it changed in any other way than new events on top. */
+  eventsAll?: TrafficEvent[];
+  meta?: FieldPatch<SimMeta>;
+}
+
+export type WsMessage =
+  | { type: 'init'; seq: number; network: StaticNetwork; state: DynamicState }
+  | { type: 'delta'; seq: number; patch: DeltaPatch }
+  /** Client → server: send a fresh `init`. */
+  | { type: 'resync' }
+  /** Legacy full state, only for clients that did not connect with `?v=2`. */
+  | { type: 'state'; data: SimulationState };

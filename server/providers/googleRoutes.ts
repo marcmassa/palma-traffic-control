@@ -1,4 +1,4 @@
-import type { CorridorSegment, LatLng, LiveSpeed, LiveTrafficSpan } from '../shared/types.js';
+import type { CorridorSegment, LatLng, LiveSpeed, LiveTrafficSpan } from '../../shared/types.js';
 
 /**
  * Google Routes API (v2) client used to turn each schematic corridor into the

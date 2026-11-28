@@ -1,3 +1,4 @@
+import { linkAttribution } from './DataSourcesPanel';
 import { useEffect, useRef, useState } from 'react';
 import type {
   CorridorSegment,
@@ -8,6 +9,7 @@ import type {
   MapScope,
 } from '../../../shared/types';
 import { clusterNodes, type NodeCluster } from '../mapClustering';
+import type { RouteOverlayLine } from './RouteOverlay';
 
 /* Minimal typings for the subset of the Maps JavaScript API we use. */
 interface GoogleMapsSymbol {
@@ -60,6 +62,7 @@ interface GoogleMapsPolyline {
   setMap: (map: GoogleMapsMap | null) => void;
   setPath: (path: LatLng[]) => void;
   setOptions: (opts: Record<string, unknown>) => void;
+  addListener?: (event: string, handler: () => void) => MapsEventListener;
 }
 
 interface GoogleMapsNamespace {
@@ -100,6 +103,8 @@ interface GoogleMapsViewProps {
   onSelectIntersection: (id: string) => void;
   onSelectPanel: (panelId: string) => void;
   onFallbackToVectorMap: () => void;
+  /** FEAT-004 R14: selected primary and alternative routes. */
+  routeOverlay?: readonly RouteOverlayLine[];
 }
 
 const SCOPE_BOUNDS: Record<MapScope, BoundsLiteral> = {
@@ -190,6 +195,7 @@ export function GoogleMapsView({
   onSelectIntersection,
   onSelectPanel,
   onFallbackToVectorMap,
+  routeOverlay,
 }: GoogleMapsViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GoogleMapsMap | null>(null);
@@ -198,6 +204,8 @@ export function GoogleMapsView({
   const clusterMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   const panelMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   const polylinesRef = useRef<Map<string, GoogleMapsPolyline>>(new Map());
+  /** FEAT-008 R16: hover text per corridor (name, load and live-data attribution). */
+  const hoverTextRef = useRef<Map<string, string>>(new Map());
   const livePolylinesRef = useRef<Map<string, GoogleMapsPolyline[]>>(new Map());
   const pathSignatureRef = useRef<Map<string, string>>(new Map());
   const clusterTargetsRef = useRef<Map<string, NodeCluster<IntersectionNode>>>(new Map());
@@ -307,9 +315,18 @@ export function GoogleMapsView({
       const pathChanged = pathSignatureRef.current.get(seg.id) !== signature;
       pathSignatureRef.current.set(seg.id, signature);
 
+      const attribution = linkAttribution(seg);
+      hoverTextRef.current.set(seg.id, `${seg.name} · carga ${seg.currentLoadPct}%${attribution ? ` · ${attribution}` : ''}`);
       let poly = polylinesRef.current.get(seg.id);
       if (!poly) {
-        poly = new gmaps.Polyline({ path: seg.path, geodesic: false, clickable: false });
+        poly = new gmaps.Polyline({ path: seg.path, geodesic: false, clickable: true });
+        const segId = seg.id;
+        poly.addListener?.('mouseover', () => {
+          if (containerRef.current) containerRef.current.title = hoverTextRef.current.get(segId) ?? '';
+        });
+        poly.addListener?.('mouseout', () => {
+          if (containerRef.current) containerRef.current.title = '';
+        });
         polylinesRef.current.set(seg.id, poly);
       } else if (pathChanged) {
         poly.setPath(seg.path);
@@ -348,6 +365,52 @@ export function GoogleMapsView({
       }
     }
   }, [segments, panels, showCorridors, zoom, mapReady]);
+
+  // Selected routes (FEAT-004 R14): primary solid, alternatives dashed, each labelled with times
+  useEffect(() => {
+    const map = mapRef.current;
+    const gmaps = window.google?.maps;
+    if (!map || !gmaps || !routeOverlay || routeOverlay.length === 0) return;
+    const drawn: Array<{ setMap: (m: GoogleMapsMap | null) => void }> = [];
+    for (const line of routeOverlay) {
+      if (line.path.length < 2) continue;
+      const dashed = line.kind === 'alternative';
+      drawn.push(
+        new gmaps.Polyline({
+          map,
+          path: line.path,
+          clickable: false,
+          strokeColor: line.color,
+          strokeOpacity: dashed ? 0 : 0.95,
+          strokeWeight: line.width + 1,
+          zIndex: dashed ? 60 : 70,
+          ...(dashed
+            ? {
+                icons: [
+                  {
+                    icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: line.color, scale: 3 },
+                    offset: '0',
+                    repeat: '14px',
+                  },
+                ],
+              }
+            : {}),
+        })
+      );
+      const label = new gmaps.Marker({
+        map,
+        position: line.path[Math.floor(line.path.length / 2)],
+        clickable: false,
+        icon: { path: gmaps.SymbolPath.CIRCLE, scale: 0, fillColor: line.color, fillOpacity: 0, strokeColor: line.color, strokeWeight: 0 },
+        label: { text: line.label, color: line.color, fontSize: '11px', fontWeight: '700' },
+      });
+      label.setZIndex(80);
+      drawn.push(label);
+    }
+    return () => {
+      for (const item of drawn) item.setMap(null);
+    };
+  }, [routeOverlay, mapReady]);
 
   // Intersections with level of detail and clustering
   useEffect(() => {

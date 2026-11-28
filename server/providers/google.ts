@@ -1,5 +1,5 @@
 import type { LatLng } from '../../shared/types.js';
-import { type GoogleSegmentLive, type GoogleSyncResult, fetchLiveNetwork } from '../googleRoutes.js';
+import { type GoogleSegmentLive, type GoogleSyncResult, fetchLiveNetwork } from './googleRoutes.js';
 import { clampRatio } from './http.js';
 import {
   type LinkGeometry,

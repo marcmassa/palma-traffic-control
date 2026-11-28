@@ -5,7 +5,7 @@ import {
   decodePolyline,
   parseRoutesResponse,
   simplifyPath,
-} from './googleRoutes.js';
+} from './providers/googleRoutes.js';
 import { PalmaTrafficEngine } from './trafficEngine.js';
 
 test('initializes Mallorca island-wide network with 25 nodes, 40 corridors, and 7 PMV panels', () => {
@@ -35,6 +35,9 @@ test('advances signal state from GREEN to AMBER and next phase on step()', () =>
   assert.equal(atAmber.remainingSeconds, 3);
 
   engine.step(3);
+  // FEAT-003 R8: AMBER 3 s is followed by ALL_RED (default 2 s) before the next green.
+  assert.equal(engine.getState().intersections[0].signalColor, 'ALL_RED');
+  engine.step(2);
   const nextPhaseNode = engine.getState().intersections[0];
   assert.equal(nextPhaseNode.signalColor, 'GREEN');
   assert.equal(nextPhaseNode.activePhaseIndex, (initialPhase + 1) % initialNode.phases.length);

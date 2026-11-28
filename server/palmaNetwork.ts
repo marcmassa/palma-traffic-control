@@ -1,8 +1,10 @@
 import type {
   CorridorSegment,
+  DayType,
   DynamicMessagePanel,
   GreenWaveCorridorId,
   IntersectionNode,
+  Surge,
   TrafficScenarioId,
 } from '../shared/types.js';
 
@@ -164,6 +166,83 @@ export const SCENARIO_PROFILES: Record<TrafficScenarioId, ScenarioProfile> = {
     },
     outflowMultiplier: 1.08,
   },
+};
+
+/**
+ * FEAT-005 (R8): each scenario is a preset of the simulated clock, its day type
+ * and its surges. Demand then follows the 24-hour profiles × surges; the old
+ * `inflowMultipliers` stay for reference only. `outflowMultiplier` still applies.
+ */
+export interface ScenarioPreset {
+  /** Europe/Madrid local start, ISO-8601 without offset. */
+  startIso: string;
+  dayType: DayType;
+  surges: Surge[];
+}
+
+const PALMA_URBAN_ORIGINS = [
+  'pm-espanya', 'pm-porta-camp', 'pm-arago', 'pm-valldemossa', 'pm-auditorium', 'pm-porto-pi',
+  'pm-progres', 'pm-manacor', 'pm-gomila', 'pm-jaume3', 'pm-reina', 'pm-son-rapinya',
+  'pm-son-castello', 'pm-nou-llevant', 'pm-coll-rabassa',
+];
+
+export const SCENARIO_PRESETS: Record<TrafficScenarioId, ScenarioPreset> = {
+  'morning-peak': { startIso: '2026-06-17T08:15:00', dayType: 'weekday', surges: [] },
+  'cruise-port': {
+    startIso: '2026-05-13T11:30:00',
+    dayType: 'weekday',
+    surges: [
+      {
+        id: 'preset-cruise',
+        type: 'cruise',
+        label: 'Desembarcament de creuers al Port de Palma',
+        startIso: '2026-05-13T09:00:00',
+        endIso: '2026-05-13T14:00:00',
+        originIds: ['pm-porto-pi', 'pm-reina', 'pm-jaume3', 'pm-gomila', 'pm-auditorium', 'pm-porta-camp'],
+        multiplier: 1.15,
+      },
+      {
+        id: 'preset-airport-wave',
+        type: 'airport-wave',
+        label: "Onada d'arribades a Son Sant Joan",
+        startIso: '2026-05-13T10:30:00',
+        endIso: '2026-05-13T13:00:00',
+        originIds: ['isl-aeroport', 'pm-coll-rabassa'],
+        multiplier: 1.25,
+      },
+    ],
+  },
+  'rain-incident': {
+    startIso: '2026-11-18T18:10:00',
+    dayType: 'weekday',
+    surges: [
+      {
+        id: 'preset-rain',
+        type: 'rain',
+        label: 'Pluja intensa a Palma',
+        startIso: '2026-11-18T16:30:00',
+        endIso: '2026-11-18T20:30:00',
+        originIds: PALMA_URBAN_ORIGINS,
+        multiplier: 1.08,
+      },
+    ],
+  },
+  'weekend-beaches': {
+    startIso: '2026-07-11T10:30:00',
+    dayType: 'saturday',
+    surges: [
+      {
+        id: 'preset-beaches',
+        type: 'custom',
+        label: 'Operació platges i serra',
+        startIso: '2026-07-11T08:00:00',
+        endIso: '2026-07-11T14:00:00',
+        originIds: ['isl-alcudia', 'isl-soller', 'isl-andratx', 'isl-llucmajor', 'isl-valldemossa'],
+        multiplier: 1.1,
+      },
+    ],
+  },
+  'night-flow': { startIso: '2026-06-17T22:45:00', dayType: 'weekday', surges: [] },
 };
 
 export interface GreenWavePreset {

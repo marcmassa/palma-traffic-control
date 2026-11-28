@@ -25,6 +25,11 @@ export interface FlowContext {
   travelSec?(link: LinkState): number;
   /** Amplitude of the seeded demand wave (default 0.06; 0 disables it). */
   waveAmplitude?: number;
+  /**
+   * Gateway metering (FEAT-006 R2): maximum vehicles per minute an origin may
+   * release from its entry queue; undefined = no cap. Held vehicles stay queued.
+   */
+  releaseCapPerMin?(origin: OriginState): number | undefined;
 }
 
 export interface FlowStepResult {
@@ -120,9 +125,14 @@ export function stepFlow(graph: RoadGraph, ctx: FlowContext, dtSec: number): Flo
       result.entered += generated;
     }
     if (origin.queuedVeh <= 0) continue;
+    const capPerMin = ctx.releaseCapPerMin?.(origin);
+    const releasable =
+      capPerMin !== undefined && Number.isFinite(capPerMin)
+        ? Math.min(origin.queuedVeh, (Math.max(0, capPerMin) * dtSec) / 60)
+        : origin.queuedVeh;
     if (origin.firstLinkId !== undefined) {
       const link = graph.links.get(origin.firstLinkId) as LinkState;
-      const move = Math.min(origin.queuedVeh, freeStorage(link));
+      const move = Math.min(releasable, freeStorage(link));
       if (move > 0) {
         origin.queuedVeh -= move;
         enterLink(link, move, now, travel(link));
@@ -131,7 +141,7 @@ export function stepFlow(graph: RoadGraph, ctx: FlowContext, dtSec: number): Flo
     } else {
       const local = graph.phaseLocals.get(phaseKey(origin.nodeId, origin.phaseIndex));
       if (!local) continue;
-      const move = Math.min(origin.queuedVeh, Math.max(0, local.storageVeh - local.queuedVeh));
+      const move = Math.min(releasable, Math.max(0, local.storageVeh - local.queuedVeh));
       if (move > 0) {
         origin.queuedVeh -= move;
         local.queuedVeh += move;

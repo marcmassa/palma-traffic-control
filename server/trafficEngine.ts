@@ -1,6 +1,8 @@
 import type {
   AdvisoryTrigger,
+  AutopilotStatus,
   CitizenAdvisory,
+  PlannerState,
   ControlMode,
   CorridorSegment,
   DynamicMessagePanel,
@@ -21,7 +23,11 @@ import {
   SCENARIO_PROFILES,
 } from './palmaNetwork.js';
 import { pointAlongPath } from '../shared/citizen.js';
-import type { GoogleSegmentLive } from './googleRoutes.js';
+import type { GoogleSegmentLive } from './providers/googleRoutes.js';
+import type { LinkLiveFactor, ProviderStatus, SuggestedIncident, WeatherState } from '../shared/types.js';
+import type { ProviderIncident, WeatherReading } from './providers/types.js';
+import { rainCapacityFactor } from './providers/weather.js';
+import { createSuggestionStore, type SuggestionStore, syncSuggestions, takeSuggestion } from './fusion/suggestions.js';
 import { panelMovementOverrides } from './network/diversion.js';
 import {
   CONSERVATION_TOLERANCE,
@@ -34,6 +40,34 @@ import {
 import { buildGraph, phaseKey, type RoadGraph } from './network/graph.js';
 import { DEFAULT_SEED, SeededRng } from './network/rng.js';
 import { seedNetwork, type SeedInput } from './network/seed.js';
+import type { DiversionPlan, Incident, Route } from '../shared/types.js';
+import type { IncidentInput } from './routing/incidents.js';
+import { limitIncidentLinks } from './routing/incidents.js';
+import * as routing from './routing/engineRouting.js';
+import {
+  advanceSignal,
+  clampActuation,
+  createSignalState,
+  DEFAULT_ACTUATION,
+  startGreen,
+  type ActuationParams,
+  type NodeSignalState,
+  type SignalTransition,
+} from './signals/controller.js';
+import { createDetectorState, observeArrivals, phaseDemand, type NodeDetectorState } from './signals/detectors.js';
+import { buildCorridorSchedules, buildNodeSchedules, clockState, type CycleSchedule } from './signals/fixedTime.js';
+import { controllerFor } from './signals/index.js';
+import type { DayType, Forecast, ForecastAccuracy, Surge } from '../shared/types.js';
+import { SCENARIO_PRESETS } from './palmaNetwork.js';
+import {
+  compileCalendar,
+  SAMPLE_CALENDAR,
+  surgeMultiplier,
+  validateSurge,
+  type CompiledCalendar,
+} from './demand/calendar.js';
+import { profileMultiplier } from './demand/profiles.js';
+import { dayTypeOf, SimClock } from './time/simClock.js';
 
 const AMBER_DURATION_SEC = 3;
 /** Metrics window of the flow model: the last 60 one-second steps (R11, R14). */
@@ -75,6 +109,8 @@ export interface EngineOptions {
   now?: () => number;
   /** Throw on a conservation drift (default outside production) instead of logging it once. */
   strictConservation?: boolean;
+  /** Simulated start date-time (FEAT-005); defaults to the morning-peak preset. */
+  startIso?: string;
 }
 
 /** Per-step samples of the last WINDOW_SLOTS steps (ring buffers, index `idx`). */
@@ -132,6 +168,40 @@ export class PalmaTrafficEngine {
   private eventSeq = 0;
   private readonly strictConservation: boolean;
   private conservationWarned = false;
+  /** Signal timers (FEAT-003): plain data, copied by clone(). */
+  private signalStates = new Map<string, NodeSignalState>();
+  /** Virtual loop detectors fed by stop-line arrivals of the flow model (FEAT-003, T2). */
+  private detectors = new Map<string, NodeDetectorState>();
+  /** Green-wave corridor cycle schedules (FEAT-003, R11). */
+  private greenWaveSchedules: Record<string, CycleSchedule> = {};
+  /** Each node's own fixed-time cycle with its offset (manual mode, FEAT-003 T5). */
+  private manualSchedules: Record<string, CycleSchedule> = {};
+  /** Observer of signal transitions (tests, FEAT-007 detectors); not cloned. */
+  private signalListener?: (nodeId: string, transition: SignalTransition) => void;
+  /** Simulated date and time (FEAT-005, R1). */
+  private clock!: SimClock;
+  /** Surge calendar (R4–R6) and its parsed form for per-step lookups. */
+  private calendar: Surge[] = [];
+  private compiledCalendar: CompiledCalendar = [];
+  /** Every id a surge may name: origin ids and node ids. */
+  private surgeTargetIds = new Set<string>();
+  private surgeSeq = 0;
+  /** Demand multipliers of the current simulated instant, by origin id. */
+  private demandCache = { atMs: Number.NaN, dayType: 'weekday' as DayType, minute: 0, byOrigin: new Map<string, number>() };
+  /** Wall time of the last live delay factors (R13). */
+  private liveFactorsAtMs?: number;
+  private forecast?: Forecast;
+  private forecastAccuracy?: ForecastAccuracy;
+  /** Forecast clones record no events and no KPI history (FEAT-005 design). */
+  private quiet = false;
+  /** Route guidance, incidents and diversion plans (FEAT-004); plain data for clone(). */
+  private routingState: routing.RoutingState = routing.createRoutingState();
+  /** Live data fusion (FEAT-008): provider health, incident suggestions, weather. Plain data. */
+  private providerStatus: ProviderStatus[] = [];
+  private suggestions: SuggestionStore = createSuggestionStore();
+  private weather?: WeatherState;
+  /** Rain capacity factor applied to every link's discharge (R15); 1 when dry. */
+  private rainFactor = 1;
 
   constructor(serverHasGoogleKey = false, nowOrOptions: (() => number) | EngineOptions = Date.now) {
     const options: EngineOptions =
@@ -144,6 +214,7 @@ export class PalmaTrafficEngine {
     this.schematicPaths = new Map(this.segments.map((seg) => [seg.id, structuredClone(seg.path)]));
     this.panels = network ? structuredClone(network.panels ?? []) : createInitialPanels();
     this.segmentById = new Map(this.segments.map((seg) => [seg.id, seg]));
+    for (const node of this.intersections) node.actuation ??= { ...DEFAULT_ACTUATION };
 
     this.graph = buildGraph(
       seedNetwork({
@@ -162,6 +233,10 @@ export class PalmaTrafficEngine {
       seg.freeFlowTimeSec = Math.round(link.freeFlowSec);
     }
     this.rng = new SeededRng(options.seed ?? DEFAULT_SEED);
+    const preset = SCENARIO_PRESETS[this.scenario];
+    this.clock = new SimClock(options.startIso ?? preset.startIso);
+    this.surgeTargetIds = new Set([...this.graph.origins.keys(), ...this.graph.nodes.keys()]);
+    this.replaceCalendar([...preset.surges, ...SAMPLE_CALENDAR]);
     this.strictConservation = options.strictConservation ?? process.env.NODE_ENV !== 'production';
     // Vehicles already queued at start count as entered (R6).
     this.totals.entered = countNetwork(this.graph).inNetwork;
@@ -177,6 +252,15 @@ export class PalmaTrafficEngine {
       linkIn: new Map(this.segments.map((s) => [s.id, emptySlots()])),
       linkOut: new Map(this.segments.map((s) => [s.id, emptySlots()])),
     };
+    // FEAT-003 T5: manual signals start in step with their own offset cycle.
+    this.manualSchedules = buildNodeSchedules(this.intersections);
+    for (const node of this.intersections) {
+      const at = clockState(this.manualSchedules[node.id], 0);
+      node.activePhaseIndex = at.phaseIndex;
+      node.signalColor = at.color;
+      node.remainingSeconds = at.remainingSec;
+      this.signalStateOf(node).elapsedGreenSec = at.elapsedGreenSec;
+    }
     this.recomputeMetrics(6840, 0);
     this.pushHistoryPoint();
     this.addEvent(
@@ -185,12 +269,26 @@ export class PalmaTrafficEngine {
     );
   }
 
+  private autopilotStatus?: AutopilotStatus;
+  /** FEAT-006: action planner state published by the planner service. */
+  private plannerState?: PlannerState;
+  /** FEAT-006 R2: gateway metering caps, veh/min by origin id. */
+  private metering: Record<string, number> = {};
+  /** FEAT-006: simulated second of the last operator change, by setting key (`signal:<id>`, `panel:<id>`, `mode`, `metering:<id>`). */
+  private manualChanges: Record<string, number> = {};
+  /** > 0 while the planner applies or restores a plan (no manual marks, no per-command events). */
+  private plannerDepth = 0;
+
+  /** Published in the state by the autopilot after each decision cycle. */
+  public setAutopilotStatus(status: AutopilotStatus): void {
+    this.autopilotStatus = status;
+  }
+
   public getState(): SimulationState {
-    const profile = SCENARIO_PROFILES[this.scenario];
     const kpis = this.computeKpis();
     return {
       tick: this.tick,
-      simTimeLabel: profile.simTimeLabel,
+      simTimeLabel: this.clock.label,
       speedMultiplier: this.speedMultiplier,
       paused: this.paused,
       mode: this.mode,
@@ -207,7 +305,20 @@ export class PalmaTrafficEngine {
       events: structuredClone(this.events),
       totals: this.getTotals(),
       originQueues: this.getOriginQueues(),
+      simDateTime: this.clock.iso,
+      dayType: this.clock.dayType,
+      calendar: structuredClone(this.calendar),
+      ...(this.forecast ? { forecast: structuredClone(this.forecast) } : {}),
+      ...(this.forecastAccuracy ? { forecastAccuracy: structuredClone(this.forecastAccuracy) } : {}),
       advisories: this.buildAdvisories(),
+      incidents: structuredClone(this.routingState.incidents.items),
+      activePlans: structuredClone(routing.activePlans(this.routingState)),
+      ...(this.autopilotStatus ? { autopilot: structuredClone(this.autopilotStatus) } : {}),
+      ...(this.plannerState ? { planner: structuredClone(this.plannerState) } : {}),
+      ...(Object.keys(this.metering).length > 0 ? { metering: { ...this.metering } } : {}),
+      ...(this.providerStatus.length > 0 ? { providers: structuredClone(this.providerStatus) } : {}),
+      suggestedIncidents: structuredClone(this.suggestions.items),
+      ...(this.weather ? { weather: { ...this.weather } } : {}),
     };
   }
 
@@ -216,7 +327,8 @@ export class PalmaTrafficEngine {
 
     // PMV panels with autoBalance move diversionPct smoothly (once per call, as in FEAT-001)
     for (const panel of this.panels) {
-      if (panel.autoBalance) {
+      // A panel set by a diversion plan keeps the plan's setting (FEAT-004 R12).
+      if (panel.autoBalance && !routing.controlsPanel(this.routingState, panel.id)) {
         const target = panel.recommendedDiversionPct;
         const before = panel.diversionPct;
         if (panel.diversionPct < target) {
@@ -237,6 +349,10 @@ export class PalmaTrafficEngine {
       const dt = Math.min(1, remaining);
       this.advanceSignals(dt);
       this.advanceFlow(dt);
+      if (this.routingState.incidents.items.length > 0) {
+        routing.expireDueIncidents(this.routingState, this.routingHost());
+      }
+      this.clock.advance(dt);
       remaining -= dt;
     }
 
@@ -247,13 +363,15 @@ export class PalmaTrafficEngine {
   }
 
   /** Deep copy whose stepping and commands never touch this engine (R16). */
-  public clone(): PalmaTrafficEngine {
+  public clone(options?: { events?: boolean; history?: boolean }): PalmaTrafficEngine {
     const copy = Object.create(PalmaTrafficEngine.prototype) as PalmaTrafficEngine;
     const self = this as unknown as Record<string, unknown>;
     const data: Record<string, unknown> = {};
     for (const key of Object.keys(self)) {
       const value = self[key];
-      if (typeof value !== 'function' && !(value instanceof SeededRng)) data[key] = value;
+      if (typeof value !== 'function' && !(value instanceof SeededRng) && !(value instanceof SimClock)) {
+        data[key] = value;
+      }
     }
     // One structuredClone call keeps shared references (graph nodes = intersections).
     const cloned = structuredClone(data);
@@ -261,8 +379,10 @@ export class PalmaTrafficEngine {
       const value = self[key];
       if (typeof value === 'function') cloned[key] = value;
       else if (value instanceof SeededRng) cloned[key] = value.clone();
+      else if (value instanceof SimClock) cloned[key] = value.clone();
     }
     Object.assign(copy, cloned);
+    if (options?.events === false || options?.history === false) copy.quiet = true;
     return copy;
   }
 
@@ -285,29 +405,67 @@ export class PalmaTrafficEngine {
     return queues;
   }
 
+  /** Signal timers of a node (created on first use). */
+  private signalStateOf(node: IntersectionNode): NodeSignalState {
+    let state = this.signalStates.get(node.id);
+    if (!state) {
+      state = createSignalState(node);
+      this.signalStates.set(node.id, state);
+    }
+    return state;
+  }
+
+  private detectorOf(node: IntersectionNode): NodeDetectorState {
+    let state = this.detectors.get(node.id);
+    if (!state) {
+      state = createDetectorState(this.graph, node);
+      this.detectors.set(node.id, state);
+    }
+    return state;
+  }
+
+  /** Called on every signal transition (end of green, all-red, new green). */
+  public onSignalTransition(listener?: (nodeId: string, transition: SignalTransition) => void): void {
+    this.signalListener = listener;
+  }
+
+  /** Delegates signal timing to the controller of the current mode (FEAT-003, R1, R8). */
   private advanceSignals(seconds: number): void {
+    const nowSec = this.tick + seconds;
+    const schedules =
+      this.mode === 'green-wave'
+        ? { ...this.manualSchedules, ...this.greenWaveSchedules }
+        : this.mode === 'manual'
+          ? this.manualSchedules
+          : undefined;
+    const controller = controllerFor(this.mode, { schedules });
+    const overrides =
+      this.mode === 'adaptive' ? panelMovementOverrides(this.graph, this.panels) : undefined;
     for (const node of this.intersections) {
       if (node.flushRemainingSeconds > 0) {
         node.flushRemainingSeconds = Math.max(0, node.flushRemainingSeconds - seconds);
       }
-
-      node.remainingSeconds -= seconds;
-      if (node.remainingSeconds <= 0) {
-        if (node.signalColor === 'GREEN') {
-          node.signalColor = 'AMBER';
-          node.remainingSeconds = AMBER_DURATION_SEC;
-        } else {
-          node.activePhaseIndex = (node.activePhaseIndex + 1) % node.phases.length;
-          node.signalColor = 'GREEN';
-
-          if (this.mode === 'adaptive') {
-            this.rebalanceAdaptiveNode(node);
-          }
-
-          node.remainingSeconds = node.phases[node.activePhaseIndex].greenSeconds;
-        }
+      const state = this.signalStateOf(node);
+      const demand = phaseDemand(
+        this.graph,
+        node,
+        this.detectorOf(node),
+        state.redWaitSec,
+        overrides ? (key) => overrides.get(key) : undefined
+      );
+      const transition = advanceSignal(node, state, controller, demand, seconds, nowSec);
+      if (!transition) continue;
+      if (transition.kind === 'green' && this.mode === 'adaptive') {
+        this.rebalanceAdaptiveNode(node);
+        node.remainingSeconds = node.phases[node.activePhaseIndex].greenSeconds;
       }
+      this.signalListener?.(node.id, transition);
     }
+  }
+
+  /** An operator command gives `index` green at once (priority, flush, presets). */
+  private forceGreen(node: IntersectionNode, index: number, holdSec: number, reason: 'manual' | 'fixed' = 'manual'): void {
+    startGreen(node, this.signalStateOf(node), index, reason, this.tick, holdSec);
   }
 
   /** One flow step: demand, travel, discharge with spillback, metrics window (R4–R10, R13). */
@@ -315,29 +473,39 @@ export class PalmaTrafficEngine {
     const profile = SCENARIO_PROFILES[this.scenario];
     const greenWavePlan =
       this.mode === 'green-wave' ? GREEN_WAVE_PRESETS[this.greenWaveCorridor].plan : undefined;
-    const overrides = panelMovementOverrides(this.graph, this.panels);
+    const overrides = panelMovementOverrides(
+      this.graph,
+      routing.effectivePanels(this.routingState, this.panels)
+    );
     const before = countNetwork(this.graph).inNetwork;
     const nowSec = this.tick + dt;
+    // Incidents cap what may enter their links this step (FEAT-004 R5).
+    const incidentLimiter = limitIncidentLinks(this.graph, this.routingState.incidents, nowSec, dt);
 
     const result = stepFlow(
       this.graph,
       {
         nowSec,
         rng: this.rng,
-        demandMultiplier: (origin) => profile.inflowMultipliers[origin.nodeId] ?? 1,
+        demandMultiplier: (origin) => this.originDemandMultiplier(origin.id, origin.nodeId),
         dischargeCapacity: (node, phaseIndex, dtSec) => {
           if (phaseIndex !== node.activePhaseIndex || node.signalColor !== 'GREEN') return 0;
           const flushBoost = node.flushRemainingSeconds > 0 ? 1.38 : 1;
           const greenWaveBoost = greenWavePlan?.[node.id]?.favoredPhaseIndex === phaseIndex ? 1.18 : 1;
           const satFlowPerMin = node.phases[phaseIndex].outflowPerMin;
-          return (satFlowPerMin * profile.outflowMultiplier * flushBoost * greenWaveBoost * dtSec) / 60;
+          return (satFlowPerMin * profile.outflowMultiplier * flushBoost * greenWaveBoost * this.rainFactor * dtSec) / 60;
         },
-        movementsFor: (key) => overrides.get(key),
+        movementsFor: (key) => {
+          incidentLimiter.beforeDischarge(key.slice(0, key.lastIndexOf(':')));
+          return overrides.get(key);
+        },
+        releaseCapPerMin: (origin) => this.metering[origin.id],
         travelSec: (link) =>
           link.freeFlowSec * Math.max(1, this.segmentById.get(link.id)?.googleDelayFactor ?? 1),
       },
       dt
     );
+    incidentLimiter.restore();
     this.tick = nowSec;
     this.totals.entered += result.entered;
     this.totals.exited += result.exited;
@@ -367,6 +535,12 @@ export class PalmaTrafficEngine {
     for (const [linkId, slots] of w.linkIn) slots[i] = result.linkInflow.get(linkId) ?? 0;
     for (const [linkId, slots] of w.linkOut) slots[i] = result.linkOutflow.get(linkId) ?? 0;
 
+    // Virtual detectors: stop-line arrivals of this step (FEAT-003, T2).
+    for (const node of this.intersections) {
+      const green = node.signalColor === 'GREEN' ? node.activePhaseIndex : null;
+      observeArrivals(this.graph, node, this.detectorOf(node), result.dischargedByNode.get(node.id) ?? 0, green, dt);
+    }
+
     this.syncPhaseQueues();
   }
 
@@ -394,10 +568,11 @@ export class PalmaTrafficEngine {
       phaseDurations?: Record<string, number>;
       cycleOffsetSeconds?: number;
       activePhaseIndex?: number;
-    }
+    } & Partial<ActuationParams>
   ): IntersectionNode | null {
     const node = this.intersections.find((n) => n.id === intersectionId);
     if (!node) return null;
+    this.markManual(`signal:${node.id}`);
 
     if (payload.phaseDurations) {
       for (const phase of node.phases) {
@@ -417,15 +592,17 @@ export class PalmaTrafficEngine {
       node.cycleOffsetSeconds = Math.round(clamp(payload.cycleOffsetSeconds, 0, 90));
     }
 
+    // FEAT-003 R12: actuation parameters, clamped to their ranges.
+    node.actuation = clampActuation(payload, node.actuation ?? DEFAULT_ACTUATION);
+    this.rebuildSchedules();
+
     if (
       typeof payload.activePhaseIndex === 'number' &&
       payload.activePhaseIndex >= 0 &&
       payload.activePhaseIndex < node.phases.length &&
       payload.activePhaseIndex !== node.activePhaseIndex
     ) {
-      node.activePhaseIndex = payload.activePhaseIndex;
-      node.signalColor = 'GREEN';
-      node.remainingSeconds = node.phases[node.activePhaseIndex].greenSeconds;
+      this.forceGreen(node, payload.activePhaseIndex, node.phases[payload.activePhaseIndex].greenSeconds);
       this.addEvent(
         'info',
         `Prioridad manual activada en ${node.code} (${node.phases[node.activePhaseIndex].name}).`,
@@ -442,6 +619,7 @@ export class PalmaTrafficEngine {
   public triggerBottleneckFlush(intersectionId: string): IntersectionNode | null {
     const node = this.intersections.find((n) => n.id === intersectionId);
     if (!node) return null;
+    this.markManual(`signal:${node.id}`);
 
     let maxIdx = 0;
     node.phases.forEach((p, idx) => {
@@ -452,9 +630,9 @@ export class PalmaTrafficEngine {
 
     const targetPhase = node.phases[maxIdx];
     targetPhase.greenSeconds = Math.min(targetPhase.maxGreenSeconds, targetPhase.greenSeconds + 14);
-    node.activePhaseIndex = maxIdx;
-    node.signalColor = 'GREEN';
-    node.remainingSeconds = Math.max(node.remainingSeconds, 24);
+    this.rebuildSchedules();
+    const keep = node.signalColor === 'GREEN' && node.activePhaseIndex === maxIdx ? node.remainingSeconds : 0;
+    this.forceGreen(node, maxIdx, Math.max(keep, 24));
     node.flushRemainingSeconds = 20;
 
     this.addEvent(
@@ -472,6 +650,7 @@ export class PalmaTrafficEngine {
   ): DynamicMessagePanel | null {
     const panel = this.panels.find((p) => p.id === panelId);
     if (!panel) return null;
+    this.markManual(`panel:${panel.id}`);
 
     if (typeof payload.autoBalance === 'boolean') {
       panel.autoBalance = payload.autoBalance;
@@ -499,6 +678,7 @@ export class PalmaTrafficEngine {
 
   public autoOverflowPanels(): { updatedCount: number; message: string } {
     let updatedCount = 0;
+    for (const panel of this.panels) this.markManual(`panel:${panel.id}`);
     for (const panel of this.panels) {
       const nextPct = panel.recommendedDiversionPct;
       if (panel.diversionPct !== nextPct || !panel.autoBalance) {
@@ -519,6 +699,8 @@ export class PalmaTrafficEngine {
   }
 
   public setMode(mode: ControlMode, corridor?: GreenWaveCorridorId): void {
+    this.markManual('mode');
+    for (const node of this.intersections) this.markManual(`signal:${node.id}`);
     this.mode = mode;
     if (corridor) {
       this.greenWaveCorridor = corridor;
@@ -534,9 +716,7 @@ export class PalmaTrafficEngine {
           const target = idx === cfg.favoredPhaseIndex ? cfg.favoredGreen : cfg.otherGreen;
           p.greenSeconds = clamp(target, p.minGreenSeconds, p.maxGreenSeconds);
         });
-        node.activePhaseIndex = cfg.favoredPhaseIndex;
-        node.signalColor = 'GREEN';
-        node.remainingSeconds = node.phases[cfg.favoredPhaseIndex].greenSeconds;
+        this.forceGreen(node, cfg.favoredPhaseIndex, 0, 'fixed');
       }
       this.addEvent(
         'success',
@@ -548,17 +728,27 @@ export class PalmaTrafficEngine {
       }
       this.addEvent(
         'success',
-        'Modo Adaptativo IA activado: reparto dinámico por presión de colas en tiempo real.'
+        'Modo Adaptativo IA activado: max-pressure con colas y ocupación aguas abajo.'
+      );
+    } else if (mode === 'actuated') {
+      this.addEvent(
+        'success',
+        'Modo Actuado activado: verde por demanda detectada (salto de fases vacías, gap-out, máx. rojo).'
       );
     } else {
       this.addEvent('info', 'Modo Manual activado: control directo por operador.');
     }
+    this.rebuildSchedules();
 
     this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
   }
 
   public setScenario(scenario: TrafficScenarioId, speedMultiplier?: 1 | 2 | 5): void {
     this.scenario = scenario;
+    // R8: the scenario is a preset of clock, day type and surges; vehicles stay.
+    const preset = SCENARIO_PRESETS[scenario];
+    this.clock.set(preset.startIso);
+    this.replaceCalendar([...preset.surges, ...SAMPLE_CALENDAR]);
     if (speedMultiplier) {
       this.speedMultiplier = speedMultiplier;
     }
@@ -579,6 +769,7 @@ export class PalmaTrafficEngine {
 
   public optimizeBottlenecks(): { updatedCount: number; message: string } {
     let updatedCount = 0;
+    for (const node of this.intersections) this.markManual(`signal:${node.id}`);
     for (const node of this.intersections) {
       const before = node.phases.map((p) => p.greenSeconds).join('/');
       this.rebalanceAdaptiveNode(node);
@@ -589,9 +780,7 @@ export class PalmaTrafficEngine {
             maxIdx = idx;
           }
         });
-        node.activePhaseIndex = maxIdx;
-        node.signalColor = 'GREEN';
-        node.remainingSeconds = node.phases[maxIdx].greenSeconds;
+        this.forceGreen(node, maxIdx, node.phases[maxIdx].greenSeconds);
         node.flushRemainingSeconds = 12;
       }
       const after = node.phases.map((p) => p.greenSeconds).join('/');
@@ -616,14 +805,114 @@ export class PalmaTrafficEngine {
       const factor = factorsBySegmentId[seg.id];
       if (typeof factor === 'number' && Number.isFinite(factor)) {
         seg.googleDelayFactor = clamp(factor, 0.7, 2.5);
+        routing.markLive(this.routingState, [seg.id], this.now());
       }
     }
     this.googleTrafficSyncedAt = this.timeLabel();
+    this.liveFactorsAtMs = this.now();
     this.addEvent(
       'info',
       'Telemetría de Google Routes API sincronizada con la red insular de Mallorca.'
     );
     this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+  }
+
+  /**
+   * FEAT-008 R10: fused live factors per link. Fused links take delay factor
+   * 1 / max(0.2, speedRatio); links without fresh data drop back to the
+   * simulated value and are marked `simulation`.
+   */
+  public applyLiveFactors(factors: Iterable<LinkLiveFactor>): number {
+    const byId = new Map<string, LinkLiveFactor>();
+    for (const f of factors) byId.set(f.linkId, f);
+    const live: string[] = [];
+    for (const seg of this.segments) {
+      const f = byId.get(seg.id);
+      if (!f) continue;
+      if (f.source === 'fused' && Number.isFinite(f.speedRatio)) {
+        seg.googleDelayFactor = clamp(1 / Math.max(0.2, f.speedRatio), 0.7, 2.5);
+        seg.liveSource = 'fused';
+        seg.liveSources = [...f.sources];
+        seg.liveConfidence = Math.round(f.confidence * 100) / 100;
+        seg.liveDisputed = f.disputed;
+        live.push(seg.id);
+      } else {
+        delete seg.googleDelayFactor;
+        seg.liveSource = 'simulation';
+        seg.liveSources = [];
+        seg.liveConfidence = 0;
+        seg.liveDisputed = false;
+      }
+    }
+    if (live.length > 0) {
+      routing.markLive(this.routingState, live, this.now());
+      this.liveFactorsAtMs = this.now();
+    }
+    this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+    return live.length;
+  }
+
+  /** FEAT-008 R13: provider health for the state (already free of keys). */
+  public setProviderStatus(status: ProviderStatus[]): void {
+    this.providerStatus = structuredClone(status);
+  }
+
+  /** FEAT-008 R15: latest weather; ≥ 1 mm/h applies the rain capacity factor to every link. */
+  public setWeather(reading: WeatherReading | undefined, rainFactor?: number): void {
+    const factor = rainCapacityFactor(reading, rainFactor);
+    const wasRaining = this.rainFactor < 1;
+    this.rainFactor = factor;
+    if (!reading) {
+      this.weather = undefined;
+    } else {
+      this.weather = {
+        source: reading.source,
+        precipitationMmH: Math.round(reading.precipitationMmH * 10) / 10,
+        observedAtIso: new Date(reading.observedAt).toISOString(),
+        raining: factor < 1,
+        capacityFactor: factor,
+      };
+    }
+    if (factor < 1 && !wasRaining) {
+      this.addEvent('warning', `Lluvia sobre Palma: capacidad de la red al ${Math.round(factor * 100)} %.`);
+    } else if (factor === 1 && wasRaining) {
+      this.addEvent('info', 'Fin de la lluvia: capacidad normal en la red.');
+    }
+  }
+
+  public getRainCapacityFactor(): number {
+    return this.rainFactor;
+  }
+
+  /** FEAT-008 R14: provider incidents become suggestions; none is applied here. */
+  public setIncidentSuggestions(incidents: ProviderIncident[]): void {
+    const fresh = syncSuggestions(this.suggestions, incidents, this.now(), (id) => this.graph.links.has(id));
+    if (fresh > 0) {
+      this.addEvent('info', `${fresh} incidencia(s) de proveedores pendiente(s) de confirmación.`);
+    }
+  }
+
+  public getIncidentSuggestions(): SuggestedIncident[] {
+    return structuredClone(this.suggestions.items);
+  }
+
+  /** Operator confirms a suggestion: it becomes a FEAT-004 incident (R14). */
+  public confirmIncidentSuggestion(id: string): Incident | undefined {
+    const s = takeSuggestion(this.suggestions, id);
+    if (!s) return undefined;
+    const untilMs = s.untilIso ? Date.parse(s.untilIso) : Number.NaN;
+    const durationMin = Number.isFinite(untilMs) ? Math.max(1, Math.round((untilMs - this.now()) / 60_000)) : undefined;
+    return this.createIncident({
+      linkId: s.linkId,
+      type: s.type,
+      capacityFactor: s.capacityFactor,
+      source: s.source,
+      ...(durationMin !== undefined ? { durationMin } : {}),
+    });
+  }
+
+  public dismissIncidentSuggestion(id: string): boolean {
+    return takeSuggestion(this.suggestions, id) !== undefined;
   }
 
   public getSchematicPaths(): Map<string, LatLng[]> {
@@ -645,6 +934,7 @@ export class PalmaTrafficEngine {
       const live = liveBySegmentId[seg.id];
       if (!live || !Number.isFinite(live.delayFactor) || live.path.length < 2) continue;
       seg.googleDelayFactor = clamp(live.delayFactor, 0.7, 2.5);
+      routing.markLive(this.routingState, [seg.id], this.now());
       seg.path = live.path;
       seg.snappedToRoad = true;
       seg.liveSpans = live.spans;
@@ -657,6 +947,7 @@ export class PalmaTrafficEngine {
 
     this.googleLiveSegments = applied;
     this.googleTrafficSyncedAt = this.timeLabel();
+    this.liveFactorsAtMs = this.now();
     const jams = this.segments.filter((s) =>
       s.liveSpans?.some((span) => span.speed === 'TRAFFIC_JAM')
     );
@@ -687,9 +978,22 @@ export class PalmaTrafficEngine {
     return `CIRCULACIÓ NORMAL CAP A ${panel.primaryLabel.toUpperCase()}`;
   }
 
+  /** Own cycles (manual) and common-cycle schedules of the active green-wave corridor (T5, R11). */
+  private rebuildSchedules(): void {
+    this.manualSchedules = buildNodeSchedules(this.intersections);
+    this.greenWaveSchedules = buildCorridorSchedules(
+      this.intersections,
+      GREEN_WAVE_PRESETS[this.greenWaveCorridor].plan
+    );
+  }
+
+  /** Green-wave cycle schedules by node id (FEAT-003, R11). */
+  public getGreenWaveSchedules(): Record<string, CycleSchedule> {
+    return structuredClone(this.greenWaveSchedules);
+  }
+
   private rebalanceAdaptiveNode(node: IntersectionNode): void {
-    const profile = SCENARIO_PROFILES[this.scenario];
-    const scale = profile.inflowMultipliers[node.id] ?? 1.0;
+    const scale = this.originDemandMultiplier(node.id, node.id);
 
     const pressures = node.phases.map((p) =>
       Math.max(1, p.queueVehicles * 1.35 + p.inflowPerMin * scale * 0.9)
@@ -742,7 +1046,7 @@ export class PalmaTrafficEngine {
     // Nodes: saturation from queue/storage and demand/capacity; wait from vehicles (R14).
     const localDemandPerMin = new Map<string, number>();
     for (const origin of this.graph.origins.values()) {
-      const perMinute = (origin.vehPerHour / 60) * (profile.inflowMultipliers[origin.nodeId] ?? 1);
+      const perMinute = (origin.vehPerHour / 60) * this.originDemandMultiplier(origin.id, origin.nodeId);
       localDemandPerMin.set(origin.nodeId, (localDemandPerMin.get(origin.nodeId) ?? 0) + perMinute);
     }
     let networkQueue = 0;
@@ -973,6 +1277,7 @@ export class PalmaTrafficEngine {
   }
 
   private pushHistoryPoint(): void {
+    if (this.quiet) return;
     const kpis = this.computeKpis();
     this.history.push({
       tick: this.tick,
@@ -985,7 +1290,288 @@ export class PalmaTrafficEngine {
     }
   }
 
+  // ---- FEAT-005: simulated clock, demand model, surge calendar, forecast ----
+
+  /** profile(dayType, time) × surges(time) for one origin, cached per simulated instant (R3, R4). */
+  private originDemandMultiplier(originId: string, nodeId: string): number {
+    const cache = this.demandCache;
+    const ms = this.clock.ms;
+    if (cache.atMs !== ms) {
+      const local = this.clock.local;
+      cache.atMs = ms;
+      cache.dayType = dayTypeOf(local.date, local.weekday);
+      cache.minute = local.minuteOfDay;
+      cache.byOrigin.clear();
+    }
+    let value = cache.byOrigin.get(originId);
+    if (value === undefined) {
+      value =
+        profileMultiplier(nodeId, cache.dayType, cache.minute) *
+        surgeMultiplier(this.compiledCalendar, originId, nodeId, ms);
+      cache.byOrigin.set(originId, value);
+    }
+    return value;
+  }
+
+  /** Current demand multiplier of an origin (or node) id. */
+  public getDemandMultiplier(originId: string): number {
+    const origin = this.graph.origins.get(originId);
+    return this.originDemandMultiplier(originId, origin?.nodeId ?? originId);
+  }
+
+  private replaceCalendar(surges: Surge[]): void {
+    this.calendar = structuredClone(surges);
+    this.compiledCalendar = compileCalendar(this.calendar);
+    this.demandCache.atMs = Number.NaN;
+  }
+
+  /** Simulated instant in epoch milliseconds. */
+  public getSimMs(): number {
+    return this.clock.ms;
+  }
+
+  public getSimDateTime(): string {
+    return this.clock.iso;
+  }
+
+  /** Jumps the simulated clock without touching vehicles (R7). Throws RangeError on a bad date. */
+  public setClock(iso: string): void {
+    this.clock.set(iso);
+    this.demandCache.atMs = Number.NaN;
+    this.addEvent('info', `Reloj simulado ajustado a ${this.clock.iso.slice(0, 16).replace('T', ' ')}.`);
+    this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+  }
+
+  public getCalendar(): Surge[] {
+    return structuredClone(this.calendar);
+  }
+
+  /** Ids a surge may name (origin ids and node ids). */
+  public getSurgeTargetIds(): ReadonlySet<string> {
+    return this.surgeTargetIds;
+  }
+
+  /** Validates and adds a surge; it applies from the next step (R6). Throws SurgeValidationError. */
+  public addSurge(input: unknown): Surge {
+    const surge = validateSurge(input, this.surgeTargetIds, `surge-${Date.now().toString(36)}-${++this.surgeSeq}`);
+    if (this.calendar.some((s) => s.id === surge.id)) {
+      throw new RangeError(`Ya existe un evento con id ${surge.id}`);
+    }
+    this.replaceCalendar([...this.calendar, surge]);
+    this.addEvent('info', `Calendario: evento "${surge.label}" añadido (×${surge.multiplier}).`);
+    return structuredClone(surge);
+  }
+
+  /** Removes a surge by id (R6); false when it does not exist. */
+  public removeSurge(id: string): boolean {
+    const next = this.calendar.filter((s) => s.id !== id);
+    if (next.length === this.calendar.length) return false;
+    this.replaceCalendar(next);
+    this.addEvent('info', `Calendario: evento ${id} eliminado.`);
+    return true;
+  }
+
+  /** Saturation and queue of every node, without copying the whole state (forecast sampling). */
+  public getNodeLoads(): Array<{ id: string; saturationPct: number; totalQueue: number }> {
+    return this.intersections.map((n) => ({ id: n.id, saturationPct: n.saturationPct, totalQueue: n.totalQueue }));
+  }
+
+  /** Live delay factors and the wall time they were measured (R13), if any. */
+  public getLiveFactors(): { bySegmentId: Record<string, number>; measuredAtMs: number } | undefined {
+    if (this.liveFactorsAtMs === undefined) return undefined;
+    const bySegmentId: Record<string, number> = {};
+    for (const seg of this.segments) {
+      if (typeof seg.googleDelayFactor === 'number') bySegmentId[seg.id] = seg.googleDelayFactor;
+    }
+    return { bySegmentId, measuredAtMs: this.liveFactorsAtMs };
+  }
+
+  /** Sets link delay factors without events (forecast clones); undefined = simulated value. */
+  public setLinkDelayFactors(factors: Record<string, number | undefined>): void {
+    for (const seg of this.segments) {
+      if (!Object.hasOwn(factors, seg.id)) continue;
+      const factor = factors[seg.id];
+      if (typeof factor === 'number' && Number.isFinite(factor)) seg.googleDelayFactor = clamp(factor, 0.7, 2.5);
+      else delete seg.googleDelayFactor;
+    }
+  }
+
+  /** Publishes the latest forecast and its accuracy in the state (R9, R14). */
+  public setForecast(forecast: Forecast | undefined, accuracy?: ForecastAccuracy): void {
+    this.forecast = forecast;
+    if (accuracy) this.forecastAccuracy = accuracy;
+  }
+
+  public getForecast(): Forecast | undefined {
+    return this.forecast ? structuredClone(this.forecast) : undefined;
+  }
+
   /** Records an event from an external controller (e.g. the autopilot). */
+  /* ---------- Route guidance, incidents and diversion plans (FEAT-004) ---------- */
+
+  private routingHost(): routing.RoutingHost {
+    return {
+      graph: this.graph,
+      panels: this.panels,
+      segments: this.segments,
+      nowSimSec: this.tick,
+      nowMs: this.now(),
+      event: (severity, message, intersectionId) => this.addEvent(severity, message, intersectionId),
+      setTrigger: (panelId, trigger) => this.diversionTriggers.set(panelId, trigger),
+    };
+  }
+
+  public hasNode(id: string): boolean {
+    return this.graph.nodes.has(id);
+  }
+
+  public hasLink(id: string): boolean {
+    return this.graph.links.has(id);
+  }
+
+  /** Up to k loopless routes between two nodes by live travel time (R1–R4). */
+  public getRoutes(from: string, to: string, k: number): Route[] {
+    return routing.queryRoutes(this.routingState, this.routingHost(), from, to, k);
+  }
+
+  /** Computes (does not apply) a diversion plan for a congested link (R8–R11). */
+  public createPlan(targetLinkId: string): DiversionPlan {
+    return structuredClone(routing.computePlan(this.routingState, this.routingHost(), targetLinkId));
+  }
+
+  public getPlan(planId: string): DiversionPlan | undefined {
+    const plan = this.routingState.plans[planId];
+    return plan ? structuredClone(plan) : undefined;
+  }
+
+  /** Last plan computed for a panel and when, in simulated seconds (R7). */
+  public getPanelPlan(panelId: string): { planId: string; atSimSec: number } | undefined {
+    const entry = this.routingState.panelPlans[panelId];
+    return entry ? { ...entry } : undefined;
+  }
+
+  /** Sets every panel of a plan in this tick with one event (R12). */
+  public applyPlan(planId: string): routing.ApplyResult {
+    for (const s of this.routingState.plans[planId]?.settings ?? []) this.markManual(`panel:${s.panelId}`);
+    const result = routing.applyPlan(this.routingState, this.routingHost(), planId);
+    if (result === 'ok') this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+    return result;
+  }
+
+  /** Restores every panel of an applied plan in this tick with one event (R12). */
+  public revertPlan(planId: string): routing.RevertResult {
+    for (const s of this.routingState.plans[planId]?.settings ?? []) this.markManual(`panel:${s.panelId}`);
+    const result = routing.revertPlan(this.routingState, this.routingHost(), planId);
+    if (result === 'ok') this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+    return result;
+  }
+
+  /** Closes or reduces a link and reroutes the affected panels (R5, R7). */
+  public createIncident(input: IncidentInput): Incident {
+    const incident = routing.createIncident(this.routingState, this.routingHost(), input);
+    this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+    return structuredClone(incident);
+  }
+
+  public removeIncident(id: string): Incident | undefined {
+    const incident = routing.deleteIncident(this.routingState, this.routingHost(), id);
+    if (incident) this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+    return incident;
+  }
+
+  public getIncidents(): Incident[] {
+    return structuredClone(this.routingState.incidents.items);
+  }
+
+  /* ---------- Action planner hooks (FEAT-006) ---------- */
+
+  /** Records an operator change of a setting (skipped while the planner acts). */
+  private markManual(key: string): void {
+    if (this.plannerDepth === 0) this.manualChanges[key] = this.tick;
+  }
+
+  /** Simulated second of the last operator change of a setting, if any. */
+  public lastManualChange(key: string): number | undefined {
+    return this.manualChanges[key];
+  }
+
+  /**
+   * Runs `fn` as the planner: commands inside it log no events of their own and
+   * are not recorded as operator changes (the planner logs one event per plan).
+   */
+  public asPlanner<T>(fn: () => T): T {
+    const quiet = this.quiet;
+    this.quiet = true;
+    this.plannerDepth++;
+    try {
+      return fn();
+    } finally {
+      this.plannerDepth--;
+      this.quiet = quiet;
+    }
+  }
+
+  /** Caps (or with undefined releases) an origin's entry-queue release rate (R2). False for an unknown origin. */
+  public setMetering(originId: string, maxVehPerMin: number | undefined): boolean {
+    if (!this.graph.origins.has(originId)) return false;
+    this.markManual(`metering:${originId}`);
+    if (typeof maxVehPerMin === 'number' && Number.isFinite(maxVehPerMin)) {
+      this.metering[originId] = Math.max(0, maxVehPerMin);
+    } else {
+      delete this.metering[originId];
+    }
+    return true;
+  }
+
+  public getMetering(): Record<string, number> {
+    return { ...this.metering };
+  }
+
+  /** Origins with their base demand, current multiplier and entry queue. */
+  public getOrigins(): Array<{ id: string; nodeId: string; phaseIndex: number; vehPerHour: number; multiplier: number; queuedVeh: number }> {
+    return [...this.graph.origins.values()].map((o) => ({
+      id: o.id,
+      nodeId: o.nodeId,
+      phaseIndex: o.phaseIndex,
+      vehPerHour: o.vehPerHour,
+      multiplier: this.originDemandMultiplier(o.id, o.nodeId),
+      queuedVeh: o.queuedVeh,
+    }));
+  }
+
+  /**
+   * Cheap per-step sample for plan scoring (R4): delayed vehicles (stop-line
+   * queues plus the slowed share of moving vehicles), stop-line queue, origin
+   * queue, and what exited / was discharged in the last step.
+   */
+  public getRunSample(): { delayVeh: number; queuedVeh: number; originQueuedVeh: number; exited: number; discharged: number } {
+    let queuedVeh = 0;
+    let slowedVeh = 0;
+    for (const link of this.graph.links.values()) {
+      queuedVeh += link.queuedVeh;
+      if (link.movingVeh > 0) {
+        const factor = Math.max(1, this.segmentById.get(link.id)?.googleDelayFactor ?? 1);
+        slowedVeh += link.movingVeh * (1 - 1 / factor);
+      }
+    }
+    for (const local of this.graph.phaseLocals.values()) queuedVeh += local.queuedVeh;
+    let originQueuedVeh = 0;
+    for (const origin of this.graph.origins.values()) originQueuedVeh += origin.queuedVeh;
+    const w = this.window;
+    return {
+      delayVeh: queuedVeh + slowedVeh,
+      queuedVeh,
+      originQueuedVeh,
+      exited: w.exited[w.idx],
+      discharged: w.discharged[w.idx],
+    };
+  }
+
+  /** Published in the state by the planner service. */
+  public setPlannerState(state: PlannerState | undefined): void {
+    this.plannerState = state;
+  }
+
   public logEvent(severity: TrafficEvent['severity'], message: string, intersectionId?: string): void {
     this.addEvent(severity, message, intersectionId);
   }
@@ -995,6 +1581,7 @@ export class PalmaTrafficEngine {
     message: string,
     intersectionId?: string
   ): void {
+    if (this.quiet) return;
     this.events.unshift({
       id: `evt-${++this.eventSeq}`,
       timestamp: this.timeLabel(),

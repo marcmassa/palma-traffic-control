@@ -54,6 +54,11 @@ export interface RegistryDeps {
   now?: () => number;
   /** Google wraps `fetchLiveNetwork`, which uses the global fetch; tests inject this. */
   googleFetchNetwork?: LiveNetworkFetcher;
+  /**
+   * Providers that also need `<ID>_ENABLED=1` besides their key (cost guard for
+   * the server bootstrap, e.g. TomTom's ~2500 requests/day free tier).
+   */
+  requireEnableFlag?: ProviderId[];
 }
 
 export interface ProviderRegistry {
@@ -76,16 +81,18 @@ export function createProviderRegistry(env: Env, deps: RegistryDeps = {}): Provi
     };
   };
   const providers: Provider[] = [];
+  const optIn = new Set(deps.requireEnableFlag ?? []);
+  const allowed = (id: ProviderId) => !optIn.has(id) || flagOn(env[`${id.toUpperCase()}_ENABLED`]);
 
   const googleKey = env.GOOGLE_MAPS_API_KEY;
-  if (present(googleKey)) {
+  if (present(googleKey) && allowed('google')) {
     providers.push(new GoogleProvider({ ...common('google'), apiKey: googleKey.trim(), fetchNetwork: deps.googleFetchNetwork }));
   }
   const tomtomKey = env.TOMTOM_API_KEY;
-  if (present(tomtomKey)) providers.push(new TomTomProvider({ ...common('tomtom'), apiKey: tomtomKey.trim() }));
+  if (present(tomtomKey) && allowed('tomtom')) providers.push(new TomTomProvider({ ...common('tomtom'), apiKey: tomtomKey.trim() }));
 
   const hereKey = env.HERE_API_KEY;
-  if (present(hereKey)) providers.push(new HereProvider({ ...common('here'), apiKey: hereKey.trim() }));
+  if (present(hereKey) && allowed('here')) providers.push(new HereProvider({ ...common('here'), apiKey: hereKey.trim() }));
 
   if (flagOn(env.DGT_DATEX_ENABLED)) providers.push(new DgtProvider(common('dgt')));
 

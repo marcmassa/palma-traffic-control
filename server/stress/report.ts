@@ -1,0 +1,63 @@
+/** JSON and Markdown stress reports (FEAT-007 R6). */
+import fs from 'node:fs';
+import path from 'node:path';
+import { runLabel, type StressVerdict } from './runner.js';
+
+export interface StressReport {
+  generatedAt: string;
+  durationSec: number;
+  recoverySec: number;
+  total: number;
+  failed: number;
+  runs: StressVerdict[];
+}
+
+export function buildReport(
+  verdicts: StressVerdict[],
+  meta: { durationSec: number; recoverySec: number; now?: Date }
+): StressReport {
+  return {
+    generatedAt: (meta.now ?? new Date()).toISOString(),
+    durationSec: meta.durationSec,
+    recoverySec: meta.recoverySec,
+    total: verdicts.length,
+    failed: verdicts.filter((v) => !v.ok).length,
+    runs: verdicts,
+  };
+}
+
+export function reportMarkdown(report: StressReport): string {
+  const lines = [
+    '# Stress report',
+    '',
+    `Generated ${report.generatedAt} · ${report.total} runs · ${report.failed} failed · ` +
+      `${report.durationSec / 3600} h stress + ${report.recoverySec / 60} min recovery at 1×`,
+    '',
+    '| Run | Verdict | Failure | Worst queue (veh) | Worst red wait (s) | Throughput (veh/h) |',
+    '|---|---|---|---|---|---|',
+  ];
+  for (const v of report.runs) {
+    const failure = v.failure
+      ? `${v.failure.kind} at ${v.failure.at} s${v.failure.id ? ` (${v.failure.id})` : ''}`
+      : '—';
+    lines.push(
+      `| ${runLabel(v.run)} | ${v.ok ? 'PASS' : 'FAIL'} | ${failure} | ${v.worstQueue} | ${v.worstRedWaitSec} | ${v.throughputVehH} |`
+    );
+  }
+  const failures = report.runs.filter((v) => v.failure);
+  if (failures.length > 0) {
+    lines.push('', '## Failures', '');
+    for (const v of failures) lines.push(`- **${runLabel(v.run)}**: ${(v.failure?.detail ?? '').split('\n')[0]}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/** Writes `stress-report.json` and `stress-report.md` into `dir`; returns their paths. */
+export function writeReports(report: StressReport, dir: string): { json: string; md: string } {
+  fs.mkdirSync(dir, { recursive: true });
+  const json = path.join(dir, 'stress-report.json');
+  const md = path.join(dir, 'stress-report.md');
+  fs.writeFileSync(json, `${JSON.stringify(report, null, 2)}\n`);
+  fs.writeFileSync(md, reportMarkdown(report));
+  return { json, md };
+}

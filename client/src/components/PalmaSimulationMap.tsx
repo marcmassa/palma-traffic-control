@@ -1,3 +1,4 @@
+import { linkAttribution } from './DataSourcesPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { LocateFixed, Minus, Plus } from 'lucide-react';
@@ -25,6 +26,7 @@ import {
   type View,
   zoomAt as zoomViewAt,
 } from '../mapLayout';
+import { type RouteOverlayLine, RouteOverlaySvg } from './RouteOverlay';
 
 interface PalmaSimulationMapProps {
   scope: MapScope;
@@ -36,6 +38,10 @@ interface PalmaSimulationMapProps {
   onSelectIntersection: (id: string) => void;
   onSelectPanel: (panelId: string) => void;
   showCorridors: boolean;
+  /** FEAT-005 R15: node id → minutes until its predicted bottleneck. */
+  predictedBottlenecks?: ReadonlyMap<string, number>;
+  /** FEAT-004 R14: selected primary and alternative routes. */
+  routeOverlay?: readonly RouteOverlayLine[];
 }
 
 function loadColor(loadPct: number): string {
@@ -126,6 +132,8 @@ export function PalmaSimulationMap({
   onSelectIntersection,
   onSelectPanel,
   showCorridors,
+  predictedBottlenecks,
+  routeOverlay = [],
 }: PalmaSimulationMapProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [view, setView] = useState<View>(() => fitView(scope));
@@ -438,6 +446,7 @@ export function PalmaSimulationMap({
                         (seg.staticDurationSec ?? 0) / 60
                       )} min)`
                     : ''}
+                  {linkAttribution(seg) ? ` · ${linkAttribution(seg)}` : ''}
                 </title>
                 <path
                   d={d}
@@ -524,6 +533,9 @@ export function PalmaSimulationMap({
             );
           })}
 
+        {/* Selected routes (FEAT-004 R14) */}
+        <RouteOverlaySvg lines={routeOverlay} toPoint={toScreen} />
+
         {/* Signals, gateways and clusters */}
         {nodeGroups.map((group) => {
           const p = toScreen(group);
@@ -592,6 +604,18 @@ export function PalmaSimulationMap({
               )}
               {selected && (
                 <circle r={radius + 8} fill="none" stroke="#22d3ee" strokeWidth="2.2" strokeDasharray="4 3" />
+              )}
+              {predictedBottlenecks?.has(node.id) && (
+                <circle
+                  r={radius + 11}
+                  fill="none"
+                  stroke="#a78bfa"
+                  strokeWidth="1.8"
+                  strokeDasharray="2 3"
+                  data-testid="forecast-marker"
+                >
+                  <title>Coll d’ampolla previst en +{predictedBottlenecks.get(node.id)} min</title>
+                </circle>
               )}
               {isGateway ? (
                 <rect
