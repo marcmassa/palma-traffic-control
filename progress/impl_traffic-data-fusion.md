@@ -45,3 +45,18 @@ Tests: covered by `npm test` (`server/**/*.test.ts`, `client/src/**/*.test.ts`);
 - Q1: DGT DATEX II v3.7 national feed includes Illes Balears (verified 2026-11-28); adapter behind `DGT_DATEX_ENABLED=1`.
 - Fixtures: TomTom recorded from 3 one-off calls (key stripped); DGT a real trimmed extract; Open-Meteo real (rain edited);
   HERE and AEMET handwritten from public docs.
+
+## Post-review fixes
+
+- **Defect:** `GOOGLE_TRAFFIC_REFRESH_SEC=0` polled Google every 300 s instead of "sync
+  once at start, then manual only" (deviation listed above, now withdrawn).
+  **Cause:** `readLimits` parsed the interval with `positiveInt`, so 0 fell back to the
+  default; `createServer` also forwards `googleRefreshSec` as `GOOGLE_POLL_SEC`.
+  **Change:** `server/providers/registry.ts` derives the Google interval with
+  `googlePollSec`: an explicit 0 in `GOOGLE_POLL_SEC` or `GOOGLE_TRAFFIC_REFRESH_SEC`
+  gives `pollSec = 0` and the provider gets `pollOnce: true` (new optional `Provider`
+  field); unset/invalid → 300 s. `Poller.accept` sets `nextDueAt = ∞` for a once-only
+  provider (manual `/api/google-traffic-sync` still works; the engine reports
+  `googleAutoRefreshSec = 0`). Other providers unchanged.
+  **Test:** poller.test.ts "FEAT-008: GOOGLE_TRAFFIC_REFRESH_SEC=0 syncs Google once at
+  start, then manual only; unset polls every 300 s".

@@ -36,6 +36,6 @@
 ## Closure
 
 - [x] **T24** — Document traceability `R<n> ↔ test` in `progress/impl_palma-traffic-mvp.md`
-- [ ] **T25** — Run `./check.sh`, `npm test`, `npm run typecheck`, `npm run build`
-- [ ] **T26** — Transition to `done` with `./.agents/bootstrap.sh workflow-transition`
-- [ ] **T27** — Log a ≤5-line summary in `progress/history.md`
+- [x] **T25** — Run `./check.sh`, `npm test`, `npm run typecheck`, `npm run build`
+- [x] **T26** — Transition to `done` with `./.agents/bootstrap.sh workflow-transition`
+- [x] **T27** — Log a ≤5-line summary in `progress/history.md`

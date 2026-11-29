@@ -107,6 +107,22 @@ test('R7: /api/clock jumps the clock, keeps vehicles and rejects invalid dates',
   }
 });
 
+test('R14 (D5-2): a forward clock jump discards pending forecasts and accuracy samples', async () => {
+  const srv = await start();
+  try {
+    assert.equal((await call(srv.base, 'POST', '/api/forecast')).status, 200);
+    assert.equal((await call(srv.base, 'GET', '/api/forecast')).status, 200);
+    // Jump 2 h forward: every pending horizon would otherwise be scored at the wrong instant.
+    assert.equal((await call(srv.base, 'POST', '/api/clock', { iso: '2026-06-17T10:00:00' })).status, 200);
+    assert.equal((await call(srv.base, 'GET', '/api/forecast')).status, 404, 'forecast and pending checks reset');
+    srv.engine.step(1);
+    const state = (await call(srv.base, 'GET', '/api/state')).json as unknown as SimulationState;
+    assert.ok(state.forecastAccuracy?.horizons.every((h) => h.samples === 0));
+  } finally {
+    await srv.close();
+  }
+});
+
 test('R9: GET /api/forecast is 404 before a run; POST runs one and publishes it in the state', async () => {
   const srv = await start();
   try {

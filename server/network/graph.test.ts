@@ -7,6 +7,8 @@ import { buildGraph, linkStorage, NetworkDataError, type NetworkData } from './g
 import {
   HIGHWAY_FREE_FLOW_KMH,
   HIGHWAY_LANES,
+  LOCAL_DEMAND_FLOOR_SHARE,
+  netLocalDemandPerMin,
   pathLengthMeters,
   seedNetwork,
   URBAN_FREE_FLOW_KMH,
@@ -198,4 +200,72 @@ test('R3: indexes resolve nodes, links, movements and incidence by id', () => {
   assert.deepEqual(graph.incoming.get('b'), ['ab']);
   assert.deepEqual(graph.phaseIncoming.get('b:0'), ['ab']);
   assert.equal(graph.movements.get('a:0')?.length, 2);
+});
+
+// FEAT-002 Q1 (calibration): seeded local demand is net of corridor arrivals.
+function linkSpec(id: string, fromId: string, toId: string): NetworkData['links'][number] {
+  return { id, fromId, toId, fromPhaseIndex: 0, toPhaseIndex: 0, lengthMeters: 700, lanes: 2, freeFlowSec: 50, capacityVehPerMin: 30 };
+}
+
+test('Q1: local demand = MVP inflow − steady-state corridor arrivals, ratios untouched when they fit', () => {
+  const movements = [
+    { nodeId: 'a', phaseIndex: 0, movements: [{ toLinkId: 'ab', ratio: 0.65 }, { toLinkId: null, ratio: 0.35 }] },
+    { nodeId: 'b', phaseIndex: 0, movements: [{ toLinkId: null, ratio: 1 }] },
+  ];
+  const local = netLocalDemandPerMin([node('a'), node('b')], [linkSpec('ab', 'a', 'b')], movements);
+  assert.ok(Math.abs(local.get('local:a:0')! - 10) < 1e-9, 'no corridor feeds a');
+  assert.ok(Math.abs(local.get('local:b:0')! - 3.5) < 1e-9, '10 − 10 × 0.65');
+  assert.equal(movements[0].movements[0].ratio, 0.65);
+});
+
+test('Q1: corridor arrivals above the MVP inflow are capped, keeping the floor share and ratio sums of 1', () => {
+  const movements = [
+    { nodeId: 'a', phaseIndex: 0, movements: [{ toLinkId: 'ab', ratio: 0.65 }, { toLinkId: null, ratio: 0.35 }] },
+    { nodeId: 'c', phaseIndex: 0, movements: [{ toLinkId: 'cb', ratio: 0.65 }, { toLinkId: null, ratio: 0.35 }] },
+    { nodeId: 'b', phaseIndex: 0, movements: [{ toLinkId: null, ratio: 1 }] },
+  ];
+  const links = [linkSpec('ab', 'a', 'b'), linkSpec('cb', 'c', 'b')];
+  const local = netLocalDemandPerMin([node('a'), node('b'), node('c')], links, movements, 0.5);
+  // I = 5 veh/min each; arrivals at b would be 6.5 > (1 − f) × 5.
+  const floor = LOCAL_DEMAND_FLOOR_SHARE * 5;
+  assert.ok(Math.abs(local.get('local:b:0')! - floor) < 1e-9);
+  const arrivals = 5 * movements[0].movements[0].ratio + 5 * movements[1].movements[0].ratio;
+  assert.ok(Math.abs(arrivals + floor - 5) < 1e-9, 'b receives exactly its MVP inflow');
+  for (const pm of movements) {
+    assert.ok(Math.abs(pm.movements.reduce((acc, m) => acc + m.ratio, 0) - 1) < 1e-12, `${pm.nodeId} sums to 1`);
+  }
+  assert.ok(movements[1].movements[1].ratio > 0.35, 'c sends the removed share to its local exit');
+  assert.doesNotThrow(() =>
+    buildGraph({
+      nodes: [node('a'), node('b'), node('c')],
+      links,
+      movements,
+      origins: ['a', 'b', 'c'].map((id) => ({ id: `local:${id}:0`, nodeId: id, phaseIndex: 0 })),
+      demand: [...local].map(([originId, perMin]) => ({ originId, vehPerHour: perMin * 60 })),
+      phaseLocals: ['a', 'b', 'c'].map((id) => ({ nodeId: id, phaseIndex: 0, storageVeh: 85 })),
+    })
+  );
+});
+
+test('Q1: the Palma seed demands less than the MVP inflows and never below the floor share', () => {
+  const intersections = createInitialIntersections();
+  const data = seedNetwork({
+    intersections,
+    segments: createInitialSegments(),
+    panels: createInitialPanels(),
+    overrides: NETWORK_FLOW_OVERRIDES,
+  });
+  const byOrigin = new Map(data.demand.map((d) => [d.originId, d.vehPerHour / 60]));
+  let mvp = 0;
+  let seeded = 0;
+  for (const n of intersections) {
+    n.phases.forEach((p, i) => {
+      const scaled = p.inflowPerMin * NETWORK_FLOW_OVERRIDES.demandScale;
+      const d = byOrigin.get(`local:${n.id}:${i}`)!;
+      assert.ok(d >= LOCAL_DEMAND_FLOOR_SHARE * scaled - 1e-9 && d <= scaled + 1e-9, `${n.id}:${i}`);
+      mvp += p.inflowPerMin;
+      seeded += d;
+    });
+  }
+  assert.ok(seeded < 0.75 * mvp, `seeded ${seeded} vs MVP ${mvp} veh/min`);
 });

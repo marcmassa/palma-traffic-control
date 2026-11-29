@@ -6,7 +6,10 @@ import crypto from 'node:crypto';
  * /api/citizen. Sending a payload would need RFC 8291 encryption and a dependency.
  *
  * Subscriptions live in memory: they are lost when the process (or the Vercel
- * instance) restarts, and the citizen page re-registers each time it is opened.
+ * instance) restarts, and the citizen page re-registers each time it is opened
+ * (only while the citizen keeps notifications on). FEAT-010 R8/R9: minimised
+ * records, deleted on unsubscribe, after the retention period, or when the push
+ * service answers 404/410.
  */
 
 export interface VapidConfig {
@@ -85,28 +88,79 @@ export function buildVapidAuthorization(
   return `vapid t=${unsigned}.${signature}, k=${config.publicKey}`;
 }
 
-export class PushSubscriptionStore {
-  private readonly endpoints = new Set<string>();
+/**
+ * FEAT-010 R8: the only data kept per subscription — the endpoint, its keys (when
+ * the browser sends them) and the subscription time. No IP, user agent or location.
+ */
+export interface PushSubscriptionRecord {
+  endpoint: string;
+  keys?: { p256dh: string; auth: string };
+  subscribedAtMs: number;
+}
 
-  public add(endpoint: string): void {
-    this.endpoints.delete(endpoint);
-    this.endpoints.add(endpoint);
-    if (this.endpoints.size > MAX_SUBSCRIPTIONS) {
-      const oldest = this.endpoints.values().next().value;
-      if (oldest !== undefined) this.endpoints.delete(oldest);
+export const DEFAULT_PUSH_RETENTION_DAYS = 180;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Keeps only `p256dh`/`auth` strings of a PushSubscription's `keys`; anything else is dropped. */
+export function minimalKeys(keys: unknown): PushSubscriptionRecord['keys'] {
+  if (typeof keys !== 'object' || keys === null) return undefined;
+  const { p256dh, auth } = keys as Record<string, unknown>;
+  if (typeof p256dh !== 'string' || typeof auth !== 'string' || p256dh.length > 200 || auth.length > 100) return undefined;
+  return { p256dh, auth };
+}
+
+export class PushSubscriptionStore {
+  private readonly records = new Map<string, PushSubscriptionRecord>();
+  private readonly retentionMs: number;
+  private readonly now: () => number;
+
+  /** R9: subscriptions older than `retentionDays` (default 180) are deleted. */
+  constructor(opts: { retentionDays?: number; now?: () => number } = {}) {
+    const days = opts.retentionDays && opts.retentionDays > 0 ? opts.retentionDays : DEFAULT_PUSH_RETENTION_DAYS;
+    this.retentionMs = days * DAY_MS;
+    this.now = opts.now ?? Date.now;
+  }
+
+  public add(endpoint: string, keys?: unknown): void {
+    this.purgeExpired();
+    this.records.delete(endpoint);
+    const minimal = minimalKeys(keys);
+    this.records.set(endpoint, { endpoint, ...(minimal ? { keys: minimal } : {}), subscribedAtMs: this.now() });
+    if (this.records.size > MAX_SUBSCRIPTIONS) {
+      const oldest = this.records.keys().next().value;
+      if (oldest !== undefined) this.records.delete(oldest);
     }
   }
 
   public remove(endpoint: string): void {
-    this.endpoints.delete(endpoint);
+    this.records.delete(endpoint);
+  }
+
+  /** R9: deletes subscriptions past the retention period; returns how many. */
+  public purgeExpired(): number {
+    const cutoff = this.now() - this.retentionMs;
+    let removed = 0;
+    for (const [endpoint, rec] of this.records) {
+      if (rec.subscribedAtMs < cutoff) {
+        this.records.delete(endpoint);
+        removed++;
+      }
+    }
+    return removed;
   }
 
   public list(): string[] {
-    return [...this.endpoints];
+    this.purgeExpired();
+    return [...this.records.keys()];
+  }
+
+  /** Stored records (tests and the record of processing check). */
+  public snapshot(): PushSubscriptionRecord[] {
+    return [...this.records.values()].map((r) => structuredClone(r));
   }
 
   public get size(): number {
-    return this.endpoints.size;
+    return this.records.size;
   }
 }
 

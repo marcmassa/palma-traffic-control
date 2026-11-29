@@ -31,6 +31,8 @@ export interface GoogleProviderOptions {
   apiKey: string;
   limits: ProviderLimits;
   pollSec: number;
+  /** Poll once at start, then only on manual sync. */
+  pollOnce?: boolean;
   ttlMs: number;
   /** Injection point for tests; defaults to `fetchLiveNetwork`. */
   fetchNetwork?: LiveNetworkFetcher;
@@ -54,6 +56,7 @@ export class GoogleProvider implements Provider {
   readonly ttlMs: number;
   readonly limits: ProviderLimits;
   readonly pollSec: number;
+  readonly pollOnce: boolean;
   private readonly apiKey: string;
   private readonly fetchNetwork: LiveNetworkFetcher;
   private readonly now: () => number;
@@ -63,6 +66,7 @@ export class GoogleProvider implements Provider {
     this.apiKey = opts.apiKey;
     this.limits = opts.limits;
     this.pollSec = opts.pollSec;
+    this.pollOnce = opts.pollOnce ?? false;
     this.ttlMs = opts.ttlMs;
     this.fetchNetwork = opts.fetchNetwork ?? fetchLiveNetwork;
     this.now = opts.now ?? Date.now;

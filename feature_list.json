@@ -21,7 +21,7 @@
       "title": "Palma traffic and mobility MVP",
       "description": "Web app to improve moving inside Palma: live map (Google Maps) of congestion bottlenecks, a traffic engine that proposes traffic-light timing and alternative routes, and a dashboard fed over WebSocket. Bundled sample data so the demo works offline.",
       "type": "feat",
-      "status": "in_progress",
+      "status": "done",
       "sdd": true,
       "priority": "P0",
       "agent": "typescript-implementer",
@@ -116,7 +116,7 @@
       "title": "Proactive action plans evaluated before they are applied",
       "description": "For each predicted bottleneck, generate candidate responses (signal plan change, green wave, diversion plan, gateway metering), simulate each one on a copy of the engine and rank them by predicted wait, queue and throughput against doing nothing. The operator sees the comparison, approves a plan and can schedule it; an optional autopilot applies the best plan automatically and rolls it back if the measured result is worse than predicted.",
       "type": "feat",
-      "status": "in_progress",
+      "status": "done",
       "sdd": true,
       "priority": "P1",
       "agent": "typescript-implementer",
@@ -185,11 +185,37 @@
       "title": "Legal and regulatory compliance",
       "description": "Make Proxffic lawful to run for a Spanish/Balearic public body: GDPR/LOPDGDD for citizen push subscriptions and operator logs (notice, consent, retention, rights, records of processing), ePrivacy/LSSI for browser storage and third-party loads, provider terms (Google Maps Platform display and caching rules, TomTom/HERE/Open-Meteo/DGT attribution and licences), public-sector web accessibility (RD 1112/2018, WCAG 2.1 AA), ENS (RD 311/2022) basic-category controls, an immutable audit trail of every manual and automatic traffic action, and a hard advisory-only boundary: no real signal, panel or vessel is actuated without a recorded authorisation from the competent authority (Ajuntament de Palma, Consell de Mallorca, DGT, Ports de Balears).",
       "type": "feat",
-      "status": "spec_ready",
+      "status": "done",
       "sdd": true,
       "priority": "P0",
       "agent": "typescript-implementer",
-      "sprint": "S3"
+      "sprint": "S3",
+      "spec_approval": {
+        "spec_digest": "f01fd8f83b7580c4823d7c767bdc119815781f3c76f80d802337ea101949a919",
+        "task_digest": "8349b9a2df42b7dd8dd9c27bb5ad20db4464c4e885b2f1e6cf9c937526b10cfb",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: answers 'FEAT-010 only' and 'Extend detectors' (progress/decisions.md)",
+        "assurance": "declared-unmanaged-no-roles"
+      }
+    },
+    {
+      "id": "FEAT-011",
+      "name": "stress-detectors-v2",
+      "title": "Stress detectors that can fail on this network",
+      "description": "Extend the FEAT-007 stress harness so its failure detectors can actually fire on the Palma network: unbounded growth also watches origin/entry queues, gridlock is detected per node and per district (not only network-wide zero throughput), and a harness-level failing run proves each detector. Re-run the matrix and report.",
+      "type": "feat",
+      "status": "done",
+      "sdd": true,
+      "priority": "P1",
+      "agent": "typescript-implementer",
+      "sprint": "S4",
+      "spec_approval": {
+        "spec_digest": "229eb0eeff40810e76451549347e39ddcbc64ae408fe3726ef57bf3b9804e4d0",
+        "task_digest": "a7bdccdc9607e4d1d90499e508df16b7ad7a38376873e2f8c9508d55d7620b99",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-28: answers 'FEAT-010 only' and 'Extend detectors' (progress/decisions.md)",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     }
   ]
 }

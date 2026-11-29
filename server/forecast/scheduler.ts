@@ -100,7 +100,7 @@ export class ForecastScheduler {
     return run.forecast;
   }
 
-  /** Clock jumped backwards: forecast and accuracy samples reset (design). */
+  /** Clock jumped (either way): forecast and accuracy samples reset (design, D5-2). */
   resetAccuracy(): void {
     this.accuracy.reset();
     this.latestRun = undefined;

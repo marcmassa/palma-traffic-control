@@ -7,7 +7,10 @@ export const CITIZEN_VIEW_PATH = '/ciutada/';
 export type CitizenCorridor = Pick<
   CorridorSegment,
   'id' | 'name' | 'scope' | 'path' | 'currentLoadPct' | 'travelTimeSec'
->;
+> & {
+  /** FEAT-010 R12: live value includes Google data; the (non-Google) citizen map draws it neutral. */
+  googleRestricted?: boolean;
+};
 
 export interface CitizenTrafficState {
   advisories: CitizenAdvisory[];
@@ -15,6 +18,8 @@ export interface CitizenTrafficState {
   googleTrafficSyncedAt?: string;
   kpis: Pick<NetworkKPIs, 'activeBottlenecks' | 'avgWaitSeconds' | 'networkSaturationPct'>;
   segments: CitizenCorridor[];
+  /** FEAT-010 R13: provider ids whose data is in this state (attribution shown by the page). */
+  attributions?: string[];
 }
 
 function formatPoint(pt: LatLng): string {

@@ -35,14 +35,26 @@ function positiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+const isZero = (v: string | undefined): boolean => typeof v === 'string' && v.trim() !== '' && Number(v) === 0;
+
+/**
+ * Google poll interval: `GOOGLE_POLL_SEC`, falling back to `GOOGLE_TRAFFIC_REFRESH_SEC`;
+ * unset = 300 s. An explicit 0 in either means "sync once at start, then manual
+ * only" (as `.env.example` documents) and is returned as 0.
+ */
+function googlePollSec(env: Env, fallback: number): number {
+  if (isZero(env.GOOGLE_POLL_SEC) || isZero(env.GOOGLE_TRAFFIC_REFRESH_SEC)) return 0;
+  return positiveInt(env.GOOGLE_POLL_SEC ?? env.GOOGLE_TRAFFIC_REFRESH_SEC, fallback);
+}
+
+/** Limits and poll interval of a provider; a Google `pollSec` of 0 = once at start, then manual only. */
 export function readLimits(env: Env, id: ProviderId): Defaults {
   const prefix = id.toUpperCase();
   const d = PROVIDER_DEFAULTS[id];
-  const legacyGooglePoll = id === 'google' ? env.GOOGLE_TRAFFIC_REFRESH_SEC : undefined;
   return {
     perMinute: positiveInt(env[`${prefix}_MAX_PER_MIN`], d.perMinute),
     perDay: positiveInt(env[`${prefix}_MAX_PER_DAY`], d.perDay),
-    pollSec: positiveInt(env[`${prefix}_POLL_SEC`] ?? legacyGooglePoll, d.pollSec),
+    pollSec: id === 'google' ? googlePollSec(env, d.pollSec) : positiveInt(env[`${prefix}_POLL_SEC`], d.pollSec),
   };
 }
 
@@ -86,7 +98,10 @@ export function createProviderRegistry(env: Env, deps: RegistryDeps = {}): Provi
 
   const googleKey = env.GOOGLE_MAPS_API_KEY;
   if (present(googleKey) && allowed('google')) {
-    providers.push(new GoogleProvider({ ...common('google'), apiKey: googleKey.trim(), fetchNetwork: deps.googleFetchNetwork }));
+    const google = common('google');
+    providers.push(
+      new GoogleProvider({ ...google, pollOnce: google.pollSec === 0, apiKey: googleKey.trim(), fetchNetwork: deps.googleFetchNetwork })
+    );
   }
   const tomtomKey = env.TOMTOM_API_KEY;
   if (present(tomtomKey) && allowed('tomtom')) providers.push(new TomTomProvider({ ...common('tomtom'), apiKey: tomtomKey.trim() }));

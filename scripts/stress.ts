@@ -103,6 +103,11 @@ export async function runMatrix(runs: StressRun[], stress: StressOptions, worker
             closedLinks: [],
             simulatedSec: 0,
             wallMs: 0,
+            failures: [],
+            worstEntryQueue: null,
+            worstPhaseQueue: null,
+            slowestDistrict: null,
+            warnings: [],
           };
         }
         resolve();

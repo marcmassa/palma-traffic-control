@@ -14,3 +14,6 @@ build/
 Thumbs.db
 .vercel
 .env*
+
+# Generated stress-matrix reports (npm run stress)
+progress/work/stress/

@@ -31,3 +31,26 @@ HERE v7, DGT DATEX II with Mallorca coverage confirmed, Open-Meteo/AEMET), 30 m 
 median fusion with confidence/disputes/TTL → engine factors or `simulation`, poller with quotas/10 s timeout/backoff,
 key redaction, provider status, operator-confirmed incident suggestions, rain factor 0.85, DataSourcesPanel + map hover.
 TomTom needs `TOMTOM_ENABLED=1`. 34 tests; see [impl_traffic-data-fusion.md](impl_traffic-data-fusion.md).
+
+2026-11-28 — FEAT-006 action-planner done: per predicted bottleneck ≤ 8 candidates (max-pressure retime/flush/adaptive,
+green wave, FEAT-004 plan + BFS/DFS road-vector redirections, gateway metering −20/−40 % via origin release cap), scored
+on clones over 30 min (delay + 0.5 × origin queue, 5 % threshold, async with budget), applier with previous-value restore,
+schedule/cancel, manual-change respect; autopilot refactored on top (rollback, limits), `/api/plans/*`, PlanComparison.
+Morning peak: only adaptive beats do-nothing (−10.7 %). 28 new tests; see [impl_action-planner.md](impl_action-planner.md).
+
+2026-11-28 — FEAT-001 palma-traffic-mvp done after the architect-qa closing review (R1–R16 traced; R2 now includes FEAT-003 ALL_RED).
+Post-review: R12 strict `>` restored (load × link live factor); test hermeticity fixed (`createServer` takes `controlToken`/
+`googleSyncCooldownSec` as explicit options); R15 forced labels placed first. Checks run in the review session: npm test 290/290,
+typecheck, build, check.sh PASS. Weak points (R11 client side, R14 constant size, R16 Google radius) are in
+[review_feat001-004.md](review_feat001-004.md).
+
+2026-11-28 — FEAT-011 stress-detectors-v2 done (closes H7-1): entry-queue growth (R1), phase-queue growth incl. origin backlog (R2),
+per-node / per-district gridlock with 1× baselines (R3–R5), crafted fail/pass runs on the reference network for all six detectors (R6),
+report fields (R7). Full matrix now 36/36 FAIL (R2/R1 growth from ~32 min at 1.5×–3×; 1× peak also grows over 2 h); smoke stays green
+(growth windows restart at 1×). One read-only engine accessor. See [impl_stress-detectors-v2.md](impl_stress-detectors-v2.md).
+
+2026-11-28 — FEAT-010 legal-compliance done: ActuationGateway (simulation only, authorised connectors) + SHA-256 audit chain
+on every REST command, autopilot/scheduled plan and PMV auto-balance (R1–R6); role tokens viewer/operator/supervisor replace the
+interim guard, CONTROL_TOKEN = supervisor until OPERATOR_TOKENS (R16/R17); HSTS/CSP/nosniff from the provider register, also in
+vercel.json (R18); minimised push with TTL (R8/R9); citizen consent, push notice, legal pages es/ca, axe 0 violations (R7, R10–R15);
+vector/citizen maps without Google geometry (R12); drift tests (R19/R20). 350/350 tests. See [impl_legal-compliance.md](impl_legal-compliance.md).

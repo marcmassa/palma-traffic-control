@@ -61,6 +61,15 @@ export interface NodeSignalState {
   /** Reason the current clearance started. */
   pendingReason: SwitchReason | null;
   redWaitSec: number[];
+  /** Operator-requested phase served when the running clearance ends (R8). */
+  requested?: PhaseRequest | null;
+}
+
+/** A phase an operator command asked for: served after AMBER → ALL_RED, then held. */
+export interface PhaseRequest {
+  index: number;
+  holdSec: number;
+  reason: SwitchReason;
 }
 
 /** One step of the GREEN → AMBER → ALL_RED → GREEN machine. */
@@ -184,9 +193,12 @@ export function advanceSignal(
         };
       } else {
         const from = node.activePhaseIndex;
-        const { index, reason } = controller.nextPhase(node, demand, ctx, state.pendingReason ?? 'fixed');
+        const request = state.requested;
+        const { index, reason } = request
+          ? { index: request.index, reason: request.reason }
+          : controller.nextPhase(node, demand, ctx, state.pendingReason ?? 'fixed');
         const waitedSec = state.redWaitSec[index] ?? 0;
-        startGreen(node, state, index, reason, nowSec);
+        startGreen(node, state, index, reason, nowSec, request?.holdSec ?? 0);
         transition = { kind: 'green', fromPhase: from, toPhase: index, reason, atSec: nowSec, waitedSec };
       }
     }
@@ -194,6 +206,48 @@ export function advanceSignal(
   node.redWaitSeconds = state.redWaitSec.map((v) => Math.round(v));
   node.greenElapsedSeconds = node.signalColor === 'GREEN' ? Math.round(state.elapsedGreenSec) : 0;
   return transition;
+}
+
+/**
+ * Operator command (priority, flush, green-wave preset): asks for phase `index`.
+ * A different green phase is reached through AMBER 3 s → ALL_RED → GREEN (R8);
+ * the active green is just held for `holdSec`. Returns the end-green transition
+ * when a clearance starts now, else null.
+ */
+export function requestPhase(
+  node: IntersectionNode,
+  state: NodeSignalState,
+  index: number,
+  holdSec: number,
+  reason: SwitchReason,
+  nowSec: number
+): SignalTransition | null {
+  if (node.signalColor === 'GREEN' && node.activePhaseIndex === index) {
+    if (holdSec > 0) {
+      state.forcedGreenSec = Math.max(state.forcedGreenSec, holdSec);
+      node.remainingSeconds = Math.max(node.remainingSeconds, holdSec);
+    }
+    state.requested = null;
+    delete node.requestedPhaseIndex;
+    return null;
+  }
+  state.requested = { index, holdSec, reason };
+  node.requestedPhaseIndex = index;
+  if (node.signalColor !== 'GREEN') return null;
+  node.signalColor = 'AMBER';
+  node.remainingSeconds = AMBER_SEC;
+  state.forcedGreenSec = 0;
+  state.pendingReason = reason;
+  node.greenElapsedSeconds = 0;
+  return { kind: 'end-green', fromPhase: node.activePhaseIndex, toPhase: node.activePhaseIndex, reason, atSec: nowSec };
+}
+
+/** Seconds of clearance still to run before a requested phase can start. */
+export function clearanceLeftSec(node: IntersectionNode): number {
+  const allRed = actuationOf(node).allRedSec;
+  if (node.signalColor === 'AMBER') return Math.max(0, node.remainingSeconds) + allRed;
+  if (node.signalColor === 'ALL_RED') return Math.max(0, node.remainingSeconds);
+  return 0;
 }
 
 /** Starts the green of `index` and records why (R15). */
@@ -213,6 +267,8 @@ export function startGreen(
   state.elapsedGreenSec = 0;
   state.forcedGreenSec = forcedSec;
   state.pendingReason = null;
+  state.requested = null;
+  delete node.requestedPhaseIndex;
   state.redWaitSec[index] = 0;
   node.redWaitSeconds = state.redWaitSec.map((v) => Math.round(v));
   node.greenElapsedSeconds = 0;

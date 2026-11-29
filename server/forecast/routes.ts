@@ -50,9 +50,11 @@ export function registerForecastRoutes(app: express.Express, opts: ForecastRoute
       res.status(400).json({ error: 'iso debe ser una fecha ISO-8601 válida' });
       return;
     }
-    const backwards = target < engine.getSimMs();
+    // Any jump (backwards or forwards) breaks the forecast/measurement alignment:
+    // pending forecasts would be scored against the wrong moment (D5-2), so reset.
+    const before = engine.getSimMs();
     engine.setClock(iso as string);
-    if (backwards) scheduler.resetAccuracy();
+    if (engine.getSimMs() !== before) scheduler.resetAccuracy();
     broadcast();
     res.json(clockBody());
   });

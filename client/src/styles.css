@@ -981,3 +981,47 @@ dialog::backdrop {
 .live-chip.error .live-dot {
   background: #ef4444;
 }
+
+/* FEAT-010 R3/R13: simulation disclosure, attributions, legal links (operator page) */
+.compliance-bar {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 5;
+  max-width: min(46rem, calc(100% - 1rem));
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  background: rgba(8, 13, 23, 0.92);
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  pointer-events: auto;
+}
+.compliance-bar p,
+.compliance-bar ul {
+  margin: 0;
+}
+.compliance-bar ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  color: #cbd5e1;
+}
+.compliance-bar a {
+  color: #93c5fd;
+}
+.compliance-bar .legal-links {
+  display: flex;
+  gap: 0.75rem;
+}
+.compliance-bar .legal-link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #93c5fd;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

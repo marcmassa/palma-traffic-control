@@ -237,3 +237,11 @@ test('R12: corridor load rises with occupancy and flow, with no node-saturation 
   assert.ok(Math.abs(linkLoadPct(0.5, 20, 40) - (0.6 * 0.5 + 0.4 * 0.5) * 100) < 1e-9);
   assert.equal(linkLoadPct.length, 3);
 });
+
+test('FEAT-001 R12: the link live/free-flow ratio scales its load (no node input)', () => {
+  assert.ok(linkLoadPct(0.4, 10, 40, 2) > linkLoadPct(0.4, 10, 40));
+  assert.ok(linkLoadPct(0.4, 10, 40, 0.8) < linkLoadPct(0.4, 10, 40));
+  assert.equal(linkLoadPct(0.4, 10, 40, 1), linkLoadPct(0.4, 10, 40));
+  assert.equal(linkLoadPct(0, 0, 40, 2.5), 0, 'an empty link stays empty');
+  assert.equal(linkLoadPct(0.9, 40, 40, 2.5), 100, 'capped at 100 %');
+});

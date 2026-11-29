@@ -48,8 +48,9 @@ import {
   advanceSignal,
   clampActuation,
   createSignalState,
+  clearanceLeftSec,
   DEFAULT_ACTUATION,
-  startGreen,
+  requestPhase,
   type ActuationParams,
   type NodeSignalState,
   type SignalTransition,
@@ -130,6 +131,17 @@ interface MetricsWindow {
 function emptySlots(): number[] {
   return new Array<number>(WINDOW_SLOTS).fill(0);
 }
+
+/**
+ * FEAT-010 R1/R4 hook: told about every control-setting change and every PMV
+ * auto-balance move of the live engine. Kept outside the instance (a WeakMap),
+ * so clones used for forecasts and plan evaluation never report.
+ */
+export interface ControlObserver {
+  onControlChange(key: string): void;
+  onAutoBalance?(change: { panelId: string; fromPct: number; toPct: number; targetPct: number }): void;
+}
+const controlObservers = new WeakMap<object, ControlObserver>();
 
 export class PalmaTrafficEngine {
   private tick = 0;
@@ -338,6 +350,9 @@ export class PalmaTrafficEngine {
         }
         if (panel.diversionPct !== before) {
           this.diversionTriggers.set(panel.id, 'auto');
+          controlObservers
+            .get(this)
+            ?.onAutoBalance?.({ panelId: panel.id, fromPct: before, toPct: panel.diversionPct, targetPct: target });
         }
         panel.activeMessage = this.buildPanelMessage(panel);
       }
@@ -457,15 +472,22 @@ export class PalmaTrafficEngine {
       if (!transition) continue;
       if (transition.kind === 'green' && this.mode === 'adaptive') {
         this.rebalanceAdaptiveNode(node);
-        node.remainingSeconds = node.phases[node.activePhaseIndex].greenSeconds;
+        // An operator-requested green keeps its hold countdown.
+        if (state.forcedGreenSec <= 0) node.remainingSeconds = node.phases[node.activePhaseIndex].greenSeconds;
       }
       this.signalListener?.(node.id, transition);
     }
   }
 
-  /** An operator command gives `index` green at once (priority, flush, presets). */
-  private forceGreen(node: IntersectionNode, index: number, holdSec: number, reason: 'manual' | 'fixed' = 'manual'): void {
-    startGreen(node, this.signalStateOf(node), index, reason, this.tick, holdSec);
+  /**
+   * An operator command (priority, flush, presets) requests `index`: a different
+   * green goes through AMBER 3 s → ALL_RED first (FEAT-003 R8), then `index` is
+   * held for `holdSec`. Returns the seconds of clearance before that green.
+   */
+  private forceGreen(node: IntersectionNode, index: number, holdSec: number, reason: 'manual' | 'fixed' = 'manual'): number {
+    const transition = requestPhase(node, this.signalStateOf(node), index, holdSec, reason, this.tick);
+    if (transition) this.signalListener?.(node.id, transition);
+    return clearanceLeftSec(node);
   }
 
   /** One flow step: demand, travel, discharge with spillback, metrics window (R4–R10, R13). */
@@ -600,12 +622,12 @@ export class PalmaTrafficEngine {
       typeof payload.activePhaseIndex === 'number' &&
       payload.activePhaseIndex >= 0 &&
       payload.activePhaseIndex < node.phases.length &&
-      payload.activePhaseIndex !== node.activePhaseIndex
+      !(node.signalColor === 'GREEN' && payload.activePhaseIndex === node.activePhaseIndex)
     ) {
       this.forceGreen(node, payload.activePhaseIndex, node.phases[payload.activePhaseIndex].greenSeconds);
       this.addEvent(
         'info',
-        `Prioridad manual activada en ${node.code} (${node.phases[node.activePhaseIndex].name}).`,
+        `Prioridad manual activada en ${node.code} (${node.phases[payload.activePhaseIndex].name}).`,
         node.id
       );
     } else {
@@ -632,8 +654,8 @@ export class PalmaTrafficEngine {
     targetPhase.greenSeconds = Math.min(targetPhase.maxGreenSeconds, targetPhase.greenSeconds + 14);
     this.rebuildSchedules();
     const keep = node.signalColor === 'GREEN' && node.activePhaseIndex === maxIdx ? node.remainingSeconds : 0;
-    this.forceGreen(node, maxIdx, Math.max(keep, 24));
-    node.flushRemainingSeconds = 20;
+    // The flush boost covers 20 s of the requested green, after any clearance (R8).
+    node.flushRemainingSeconds = 20 + this.forceGreen(node, maxIdx, Math.max(keep, 24));
 
     this.addEvent(
       'success',
@@ -780,8 +802,7 @@ export class PalmaTrafficEngine {
             maxIdx = idx;
           }
         });
-        this.forceGreen(node, maxIdx, node.phases[maxIdx].greenSeconds);
-        node.flushRemainingSeconds = 12;
+        node.flushRemainingSeconds = 12 + this.forceGreen(node, maxIdx, node.phases[maxIdx].greenSeconds);
       }
       const after = node.phases.map((p) => p.greenSeconds).join('/');
       if (before !== after || node.isBottleneck) {
@@ -928,6 +949,34 @@ export class PalmaTrafficEngine {
    * Applies live Google Routes data: real road geometry, live speed stretches and
    * the live/free-flow delay factor that feeds the load model.
    */
+  /** FEAT-010 R12: wall-clock ms of the last Google Routes content applied. */
+  private googleContentAtMs?: number;
+
+  /**
+   * FEAT-010 R12: drops Google Routes content (snapped geometry, live spans and
+   * durations, its delay factor) once older than `maxAgeMs`. Returns links reset.
+   */
+  public purgeExpiredGoogleContent(maxAgeMs: number, nowMs: number = this.now()): number {
+    if (this.googleContentAtMs === undefined || nowMs - this.googleContentAtMs <= maxAgeMs) return 0;
+    let reset = 0;
+    for (const seg of this.segments) {
+      if (!seg.snappedToRoad) continue;
+      const schematic = this.schematicPaths.get(seg.id);
+      if (schematic) seg.path = schematic.map((p) => ({ ...p }));
+      seg.snappedToRoad = false;
+      delete seg.liveSpans;
+      delete seg.liveDurationSec;
+      delete seg.staticDurationSec;
+      delete seg.liveDistanceMeters;
+      if (seg.liveSource !== 'fused' || seg.liveSources?.includes('google')) delete seg.googleDelayFactor;
+      reset++;
+    }
+    this.googleContentAtMs = undefined;
+    this.googleLiveSegments = 0;
+    if (reset > 0) this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
+    return reset;
+  }
+
   public applyGoogleLiveData(liveBySegmentId: Record<string, GoogleSegmentLive>): number {
     let applied = 0;
     for (const seg of this.segments) {
@@ -945,6 +994,7 @@ export class PalmaTrafficEngine {
     }
     if (applied === 0) return 0;
 
+    this.googleContentAtMs = this.now();
     this.googleLiveSegments = applied;
     this.googleTrafficSyncedAt = this.timeLabel();
     this.liveFactorsAtMs = this.now();
@@ -1034,7 +1084,8 @@ export class PalmaTrafficEngine {
       seg.inflowPerMin = round1(inflowPerMin);
       seg.outflowPerMin = round1(outflowPerMin);
 
-      const loadPct = Math.round(linkLoadPct(occupancy, outflowPerMin, seg.capacityVehPerMin));
+      // FEAT-001 R12: the live/free-flow ratio (already clamped to [0.7, 2.5]) scales the link's own load.
+      const loadPct = Math.round(linkLoadPct(occupancy, outflowPerMin, seg.capacityVehPerMin, seg.googleDelayFactor ?? 1));
       seg.currentLoadPct = loadPct;
       const speedFactor = clamp(1 - (loadPct - 20) / 105, 0.22, 1.0);
       const delayFactor = Math.max(1, seg.googleDelayFactor ?? 1);
@@ -1165,18 +1216,36 @@ export class PalmaTrafficEngine {
 
       if (kind === 'diversion') {
         const panel = this.panels.find((p) => p.id === targetId);
-        const primary = this.segments.find((s) => s.id === panel?.primarySegmentId);
-        const alternative = this.segments.find((s) => s.id === panel?.alternativeSegmentId);
-        if (!panel || !primary || !alternative) continue;
+        if (!panel) continue;
+        // FEAT-004: a plan-controlled panel advertises the plan's route, not its fixed alternative.
+        const advertised = routing.advertisedRoute(this.routingState, panel.id);
+        const primaryLinkIds = advertised?.plan.panelPrimaryLinkIds?.[panel.id];
+        const routeSegments = (advertised?.route.linkIds ?? [])
+          .map((id) => this.segmentById.get(id))
+          .filter((s): s is CorridorSegment => s !== undefined);
+        const planAlternativeId = advertised?.route.linkIds.find((id) => !primaryLinkIds?.includes(id));
+        const primary = this.segments.find(
+          (s) => s.id === (routeSegments.length > 0 ? primaryLinkIds?.[0] ?? panel.primarySegmentId : panel.primarySegmentId)
+        );
+        const alternative = this.segments.find(
+          (s) => s.id === (routeSegments.length > 0 ? planAlternativeId ?? routeSegments[0].id : panel.alternativeSegmentId)
+        );
+        if (!primary || !alternative) continue;
 
         const trigger = this.diversionTriggers.get(panel.id) ?? 'operator';
         const affectedRoad = citizenLabel(panel.primaryLabel);
-        const alternativeRoad = citizenLabel(panel.alternativeLabel);
+        const usesPlan = advertised !== undefined && routeSegments.length > 0;
+        const alternativeRoad = citizenLabel(usesPlan ? advertised.route.name : panel.alternativeLabel);
         const primaryDelay = primary.travelTimeSec - primary.freeFlowTimeSec;
         const alternativeDelay = alternative.travelTimeSec - alternative.freeFlowTimeSec;
-        const estimatedSavingMin = Math.max(0, Math.round((primaryDelay - alternativeDelay) / 60));
+        const estimatedSavingMin =
+          usesPlan && advertised.setting.savingSec !== undefined
+            ? Math.max(0, Math.round(advertised.setting.savingSec / 60))
+            : Math.max(0, Math.round((primaryDelay - alternativeDelay) / 60));
+        const routePath = usesPlan ? routeSegments.flatMap((s) => s.path) : alternative.path;
         // One waypoint only: maps apps treat each one as a stop the driver must pass.
-        const waypoints = [pointAlongPath(alternative.path, 0.5)];
+        const waypoints = [pointAlongPath(routePath, 0.5)];
+        const lastLink = usesPlan ? routeSegments[routeSegments.length - 1] : primary;
 
         diversions.push({
           ...base,
@@ -1203,7 +1272,7 @@ export class PalmaTrafficEngine {
           estimatedSavingMin,
           route: {
             origin: roundPoint({ lat: panel.lat, lng: panel.lng }),
-            destination: roundPoint(primary.path[primary.path.length - 1]),
+            destination: roundPoint(lastLink.path[lastLink.path.length - 1]),
             waypoints,
           },
         });
@@ -1487,7 +1556,14 @@ export class PalmaTrafficEngine {
 
   /** Records an operator change of a setting (skipped while the planner acts). */
   private markManual(key: string): void {
+    controlObservers.get(this)?.onControlChange(key);
     if (this.plannerDepth === 0) this.manualChanges[key] = this.tick;
+  }
+
+  /** FEAT-010: attaches the actuation gateway's observer to this (live) engine only. */
+  public setControlObserver(observer: ControlObserver | undefined): void {
+    if (observer) controlObservers.set(this, observer);
+    else controlObservers.delete(this);
   }
 
   /** Simulated second of the last operator change of a setting, if any. */
@@ -1525,6 +1601,14 @@ export class PalmaTrafficEngine {
 
   public getMetering(): Record<string, number> {
     return { ...this.metering };
+  }
+
+  /** Read-only: vehicles each node discharged in the last flow step (FEAT-011 stress detectors). */
+  public getLastStepDischargeByNode(): Map<string, number> {
+    const w = this.window;
+    const out = new Map<string, number>();
+    for (const [nodeId, slots] of w.nodeDischarged) out.set(nodeId, slots[w.idx] ?? 0);
+    return out;
   }
 
   /** Origins with their base demand, current multiplier and entry queue. */

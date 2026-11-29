@@ -40,3 +40,18 @@ while FEAT-002 replaces the flow model.
   `feat001-google-trafficlayer.png`, `feat001-vector-clusters.png`.
   Finding (not in FEAT-001 scope): Google view "Palma Ciutat" frames lng ≈ 2.867
   (Algaida) instead of Palma (≈ 2.65) — `GoogleMapsView` fitBounds/restriction.
+
+## Post-review fixes
+
+- **Defect (R12):** the live/free-flow ratio no longer influenced corridor load; the
+  api.test.ts test "R12: a heavier live/free-flow ratio raises the corridor load" had
+  been weakened to `>=`.
+  **Cause:** FEAT-002 `linkLoadPct` derives load from occupancy and flow only; the
+  factor only stretched travel time.
+  **Change:** `linkLoadPct(occupancy, outflow, capacity, liveFactor = 1)` multiplies the
+  load by the link's own clamped factor (FEAT-002 R12 holds: still occupancy and flow of
+  the link, no node saturation; arity stays 3). The engine passes
+  `seg.googleDelayFactor`.
+  **Tests:** strict `>` restored in that api.test.ts test (it now steps 120 s after the
+  sync, since links start empty and an empty link has 0 load at any ratio);
+  flow.test.ts "FEAT-001 R12: the link live/free-flow ratio scales its load (no node input)".

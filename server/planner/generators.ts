@@ -209,7 +209,8 @@ export function generateCandidates(
     const preview = engine.clone({ events: false, history: false });
     for (const seg of inbound.slice(0, 2)) {
       const plan = preview.createPlan(seg.id);
-      if (plan.settings.length === 0) continue;
+      // A plan whose panels all stay at 0 % is doing nothing (no alternative with a gain).
+      if (!plan.settings.some((s) => s.diversionPct > 0)) continue;
       byKind.diversion.push({
         variant: `diversion:${seg.id}`,
         kind: 'diversion',
@@ -232,7 +233,7 @@ export function generateCandidates(
       actions: [action],
     });
     byKind.diversion.push({
-      variant: 'redirect+flush',
+      variant: 'redirect-flush',
       kind: 'diversion',
       label: `Redirección ${codes.join(' + ')} + descarga ${node.code}`,
       actions: [action, flushAction],
@@ -266,7 +267,7 @@ export function generateCandidates(
   const startIso = opts.startIso ?? state.simDateTime ?? engine.getSimDateTime();
   const durationMin = opts.durationMin ?? PLAN_DURATION_MIN;
   return drafts.map((d) => ({
-    id: `${nodeId}:${d.variant}@${state.tick}`,
+    id: `${nodeId}:${d.variant}~${state.tick}`,
     bottleneckNodeId: nodeId,
     label: d.label,
     kind: d.kind,

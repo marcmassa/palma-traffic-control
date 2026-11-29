@@ -68,6 +68,8 @@ export interface Provider {
   limits: ProviderLimits;
   /** Seconds between polls when healthy. */
   pollSec: number;
+  /** Poll once at start, then only on manual sync (`GOOGLE_TRAFFIC_REFRESH_SEC=0`). */
+  pollOnce?: boolean;
   /** HTTP requests one poll will spend (counted against the limits). Default 1. */
   requestCost?(links: LinkGeometry[]): number;
   poll(links: LinkGeometry[], signal: AbortSignal): Promise<PollResult>;

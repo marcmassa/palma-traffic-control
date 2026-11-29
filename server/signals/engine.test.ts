@@ -257,3 +257,80 @@ test('R13: 2 h morning-peak at 1.5× demand keeps every red wait within max red 
     }
   }
 });
+
+/** Colour and phase of every node, keyed by id. */
+function signalSnapshot(engine: PalmaTrafficEngine): Map<string, { color: string; phase: number }> {
+  return new Map(engine.getState().intersections.map((n) => [n.id, { color: n.signalColor, phase: n.activePhaseIndex }]));
+}
+
+/** No node may go from one green phase to a different green phase without AMBER → ALL_RED in between. */
+function assertNoInstantSwitch(
+  before: Map<string, { color: string; phase: number }>,
+  after: Map<string, { color: string; phase: number }>,
+  label: string
+): void {
+  for (const [id, a] of after) {
+    const b = before.get(id)!;
+    if (b.color === 'GREEN' && a.color === 'GREEN') assert.equal(a.phase, b.phase, `${label}: ${id} switched green ${b.phase}→${a.phase} instantly`);
+    if (b.color === 'AMBER') assert.ok(a.color !== 'GREEN' || a.phase === b.phase, `${label}: ${id} skipped ALL_RED`);
+  }
+}
+
+test('R8: operator priority goes AMBER 3 s → ALL_RED → requested green and holds it', () => {
+  const engine = new PalmaTrafficEngine(false, { seed: 3, now: fixedNow });
+  engine.step(5);
+  const node = engine.getState().intersections.find((n) => n.signalColor === 'GREEN' && n.phases.length >= 2)!;
+  const target = (node.activePhaseIndex + 1) % node.phases.length;
+  const updated = engine.updateIntersectionTiming(node.id, { activePhaseIndex: target })!;
+  assert.equal(updated.signalColor, 'AMBER', 'no instant switch');
+  assert.equal(updated.activePhaseIndex, node.activePhaseIndex);
+  assert.equal(updated.requestedPhaseIndex, target);
+  const allRed = updated.actuation!.allRedSec;
+  const seq: string[] = [];
+  for (let t = 0; t < AMBER_SEC + allRed + 3; t++) {
+    engine.step(1);
+    const n = engine.getState().intersections.find((x) => x.id === node.id)!;
+    seq.push(`${n.signalColor}:${n.activePhaseIndex}`);
+  }
+  const from = node.activePhaseIndex;
+  assert.deepEqual(seq, [
+    ...Array(AMBER_SEC - 1).fill(`AMBER:${from}`),
+    ...Array(allRed).fill(`ALL_RED:${from}`),
+    ...Array(4).fill(`GREEN:${target}`),
+  ]);
+});
+
+test('R8: flush, green wave, global optimisation and planner actions never switch a green instantly', async () => {
+  const { applyActions } = await import('../planner/applier.js');
+  const engine = new PalmaTrafficEngine(false, { seed: 5, now: fixedNow });
+  engine.step(30);
+  const commands: Array<[string, () => void]> = [
+    ...engine.getState().intersections.map((n): [string, () => void] => [`flush ${n.id}`, () => engine.triggerBottleneckFlush(n.id)]),
+    ...(Object.keys(GREEN_WAVE_PRESETS) as GreenWaveCorridorId[]).map((c): [string, () => void] => [`green-wave ${c}`, () => engine.setMode('green-wave', c)]),
+    ['optimise', () => engine.optimizeBottlenecks()],
+    [
+      'planner flush + green wave',
+      () =>
+        applyActions(engine, [
+          { kind: 'signal-plan', nodeId: engine.getState().intersections[0].id, greens: {}, flush: true },
+          { kind: 'green-wave', corridorId: Object.keys(GREEN_WAVE_PRESETS)[0] as GreenWaveCorridorId },
+        ]),
+    ],
+  ];
+  let requested = 0;
+  for (const [label, run] of commands) {
+    const before = signalSnapshot(engine);
+    run();
+    const after = signalSnapshot(engine);
+    assertNoInstantSwitch(before, after, label);
+    requested += engine.getState().intersections.filter((n) => n.requestedPhaseIndex !== undefined).length;
+    let prev = after;
+    for (let t = 0; t < 7; t++) {
+      engine.step(1);
+      const next = signalSnapshot(engine);
+      assertNoInstantSwitch(prev, next, `${label} +${t + 1}s`);
+      prev = next;
+    }
+  }
+  assert.ok(requested > 0, 'some command had to request a different phase');
+});

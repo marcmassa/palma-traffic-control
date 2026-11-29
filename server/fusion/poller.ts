@@ -210,7 +210,8 @@ export class Poller {
     s.backoffMs = 0;
     s.lastError = undefined;
     s.lastSuccessAt = now;
-    s.nextDueAt = now + s.provider.pollSec * 1000;
+    // A once-only provider (poll interval 0) is not polled again after its first sync.
+    s.nextDueAt = s.provider.pollOnce ? Number.POSITIVE_INFINITY : now + s.provider.pollSec * 1000;
     this.opts.onResult?.(s.provider.id, result);
   }
 

@@ -95,3 +95,32 @@ export async function enableBackgroundPush(registration: ServiceWorkerRegistrati
     return false;
   }
 }
+
+/**
+ * FEAT-010 R7: the browser permission prompt only after the privacy notice is
+ * acknowledged. `acknowledge` shows the notice and resolves true on "accept".
+ */
+export async function requestPermissionAfterNotice(
+  acknowledge: () => Promise<boolean>,
+  request: () => Promise<NotificationPermission> = () => Notification.requestPermission()
+): Promise<NotificationPermission | 'dismissed'> {
+  const accepted = await acknowledge();
+  if (!accepted) return 'dismissed';
+  return request();
+}
+
+/** FEAT-010 R9: unsubscribes in the browser and asks the server to delete the subscription. */
+export async function disableBackgroundPush(registration: ServiceWorkerRegistration | null): Promise<void> {
+  try {
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (!subscription) return;
+    await fetch('/api/citizen/push-subscriptions', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: subscription.endpoint }),
+    });
+    await subscription.unsubscribe();
+  } catch {
+    // Offline: the server also deletes it after the retention period or on 404/410.
+  }
+}

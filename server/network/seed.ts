@@ -14,12 +14,26 @@ export const URBAN_EXIT_SHARE = 0.35;
 export const GATEWAY_EXIT_SHARE = 0.15;
 /** Local-street storage behind each phase stop line (vehicles not arriving on a corridor). */
 export const LOCAL_STORAGE_VEH = 85;
+/**
+ * Calibration (FEAT-002 Q1, resolved): share of a phase's MVP inflow that is always
+ * seeded as local demand, even when corridors are expected to bring all of it.
+ */
+export const LOCAL_DEMAND_FLOOR_SHARE = 0.12;
 
 export interface SeedOverrides {
   /** Lanes per corridor id. */
   lanes?: Record<string, number>;
   /** Local exit share per phase key `${nodeId}:${phaseIndex}`. */
   exitShare?: Record<string, number>;
+  /**
+   * The phases' `inflowPerMin` are total arrival rates that already include corridor
+   * arrivals (true for the FEAT-001 Palma data). Local demand is then seeded net of the
+   * expected corridor arrivals (`netLocalDemandPerMin`). Default false: `inflowPerMin`
+   * is the local demand itself (hand-built networks).
+   */
+  inflowIncludesCorridors?: boolean;
+  /** Scale of every phase's `inflowPerMin` before local demand is seeded (default 1). */
+  demandScale?: number;
 }
 
 export interface SeedInput {
@@ -73,6 +87,10 @@ export function localOriginId(nodeId: string, phaseIndex: number): string {
   return `local:${nodeId}:${phaseIndex}`;
 }
 
+function validScale(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : 1;
+}
+
 /** Derives links, movements, local origins and OD demand from the FEAT-001 data (R1, R4, R5). */
 export function seedNetwork(input: SeedInput): NetworkData {
   const { intersections, segments, panels = [], overrides } = input;
@@ -86,6 +104,7 @@ export function seedNetwork(input: SeedInput): NetworkData {
     else leaving.set(key, [seg.id]);
   }
 
+  const scale = validScale(overrides?.demandScale);
   const movements: PhaseMovements[] = [];
   const origins: Origin[] = [];
   const demand: OdDemand[] = [];
@@ -102,7 +121,7 @@ export function seedNetwork(input: SeedInput): NetworkData {
 
       const originId = localOriginId(node.id, phaseIndex);
       origins.push({ id: originId, nodeId: node.id, phaseIndex });
-      demand.push({ originId, vehPerHour: phase.inflowPerMin * 60 });
+      demand.push({ originId, vehPerHour: phase.inflowPerMin * scale * 60 });
       phaseLocals.push({
         nodeId: node.id,
         phaseIndex,
@@ -124,5 +143,91 @@ export function seedNetwork(input: SeedInput): NetworkData {
     }
   }
 
+  // Calibration (FEAT-002 Q1): MVP inflows already include corridor arrivals.
+  if (overrides?.inflowIncludesCorridors) {
+    const local = netLocalDemandPerMin(intersections, links, movements, scale);
+    for (const d of demand) d.vehPerHour = (local.get(d.originId) ?? 0) * 60;
+  }
+
   return { nodes: intersections, links, movements, origins, demand, phaseLocals };
+}
+
+/**
+ * Calibration (FEAT-002 Q1, resolved): local demand per phase, net of corridor arrivals.
+ *
+ * The MVP `inflowPerMin` of a phase, times `demandScale`, is its total arrival rate I_p,
+ * and part of it already comes in on corridors; seeding all of it as local demand counted
+ * those vehicles twice. With every phase discharging its own arrival rate at steady state,
+ * the corridor arrivals into phase p are
+ *   A_p = Σ_{links l ending at p} I_{from(l)} · r(from(l) → l).
+ * Where A_p > (1 − f) · I_p (f = LOCAL_DEMAND_FLOOR_SHARE) the heuristic turning ratios
+ * send more traffic down the corridors than the phase receives in the MVP data (e.g. five
+ * corridors merging at Porta des Camp). The ratios of those incoming movements are then
+ * scaled by k_p = (1 − f) · I_p / A_p and the removed share leaves the network at the
+ * upstream phase (its local exit), so every ratio set still sums to 1. Finally
+ *   d_p = I_p − k_p · A_p ≥ f · I_p
+ * is the seeded local demand, so each phase's steady-state arrival rate is exactly I_p
+ * and every phase keeps at least a share f of local traffic. Mutates `movements`.
+ */
+export function netLocalDemandPerMin(
+  intersections: IntersectionNode[],
+  links: LinkSpec[],
+  movements: PhaseMovements[],
+  demandScale = 1
+): Map<string, number> {
+  const scale = validScale(demandScale);
+  const inflow = new Map<string, number>();
+  for (const node of intersections) {
+    node.phases.forEach((phase, i) => inflow.set(phaseKey(node.id, i), Math.max(0, phase.inflowPerMin) * scale));
+  }
+  const linkById = new Map(links.map((l) => [l.id, l]));
+  const target = (m: Movement): string | undefined => {
+    if (m.toLinkId === null) return undefined;
+    const link = linkById.get(m.toLinkId);
+    return link ? phaseKey(link.toId, link.toPhaseIndex) : undefined;
+  };
+  const arrivalsFor = (): Map<string, number> => {
+    const a = new Map<string, number>();
+    for (const pm of movements) {
+      const from = inflow.get(phaseKey(pm.nodeId, pm.phaseIndex)) ?? 0;
+      for (const m of pm.movements) {
+        const to = target(m);
+        if (to !== undefined && m.ratio > 0) a.set(to, (a.get(to) ?? 0) + from * m.ratio);
+      }
+    }
+    return a;
+  };
+
+  const arrivals = arrivalsFor();
+  const keep = new Map<string, number>();
+  for (const [key, a] of arrivals) {
+    const allowed = (1 - LOCAL_DEMAND_FLOOR_SHARE) * (inflow.get(key) ?? 0);
+    if (a > allowed) keep.set(key, a > 0 ? allowed / a : 0);
+  }
+  if (keep.size > 0) {
+    for (const pm of movements) {
+      let removed = 0;
+      for (const m of pm.movements) {
+        const k = keep.get(target(m) ?? '');
+        if (k === undefined || !(m.ratio > 0)) continue;
+        removed += m.ratio * (1 - k);
+        m.ratio *= k;
+      }
+      if (removed <= 0) continue;
+      const exit = pm.movements.find((m) => m.toLinkId === null);
+      if (exit) exit.ratio += removed;
+      else pm.movements.push({ toLinkId: null, ratio: removed });
+    }
+  }
+
+  const balanced = keep.size > 0 ? arrivalsFor() : arrivals;
+  const local = new Map<string, number>();
+  for (const node of intersections) {
+    node.phases.forEach((_, i) => {
+      const key = phaseKey(node.id, i);
+      const flowIn = inflow.get(key) ?? 0;
+      local.set(localOriginId(node.id, i), Math.max(LOCAL_DEMAND_FLOOR_SHARE * flowIn, flowIn - (balanced.get(key) ?? 0)));
+    });
+  }
+  return local;
 }

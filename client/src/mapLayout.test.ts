@@ -143,3 +143,16 @@ test('R16: Google view radius (≈70 px cells) merges at zoom 10 and not at zoom
   assert.ok(clusterNodes(PALMA_SIGNALS, radiusAt(10)).length < PALMA_SIGNALS.length);
   assert.equal(clusterNodes(PALMA_SIGNALS, radiusAt(16)).length, PALMA_SIGNALS.length);
 });
+
+test('R15: a forced (selected) label placed after others still wins its space; nothing overlaps it', () => {
+  const rect = (x: number) => ({ x, y: 0, w: 40, h: 10 });
+  const kept = placeLabels(
+    [],
+    [
+      { id: 'badge', rect: rect(0) },
+      { id: 'selected-panel', rect: rect(20), force: true },
+    ]
+  );
+  assert.ok(kept.has('selected-panel'));
+  assert.ok(!kept.has('badge'), 'overlapping lower-priority label is dropped');
+});

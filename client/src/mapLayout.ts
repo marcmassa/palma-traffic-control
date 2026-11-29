@@ -102,12 +102,14 @@ export function overlaps(a: Rect, b: Rect): boolean {
 /**
  * Greedy label placement. Marker rectangles are reserved first; candidates are
  * taken in the given (priority) order and kept only if they overlap nothing
- * already placed. A `force` candidate is always kept and reserves its space.
+ * already placed. `force` candidates are placed first, always kept, and reserve their space.
  */
 export function placeLabels(markers: Rect[], candidates: LabelCandidate[]): Set<string> {
   const placed: Rect[] = [...markers];
   const kept = new Set<string>();
-  for (const c of candidates) {
+  // Forced (selected) labels reserve their space first so nothing can overlap them.
+  const ordered = [...candidates.filter((c) => c.force), ...candidates.filter((c) => !c.force)];
+  for (const c of ordered) {
     if (!c.force && placed.some((o) => overlaps(o, c.rect))) continue;
     placed.push(c.rect);
     kept.add(c.id);

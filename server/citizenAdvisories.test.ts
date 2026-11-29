@@ -106,6 +106,8 @@ test('advisory disappears when the diversion ends and a new activation gets a ne
 
 test('auto overflow marks its diversions as automatic', () => {
   const engine = new PalmaTrafficEngine(false, fixedClock().now);
+  // FEAT-002 Q1 calibration: the centre needs a few minutes of peak demand to congest.
+  for (let i = 0; i < 10; i++) engine.step(60);
   engine.autoOverflowPanels();
   const state = engine.getState();
   const active = state.panels.filter((p) => p.diversionPct > 0);
@@ -343,4 +345,43 @@ test('push wake-ups reach every subscriber and drop expired subscriptions', asyn
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(calls[0].init.body, undefined);
   assert.match((calls[0].init.headers as Record<string, string>).Authorization, /^vapid t=/);
+});
+
+test('FEAT-004: a plan-controlled panel advises the route the applied plan advertises, not its fixed alternative', async () => {
+  const { twoPanelSeed } = await import('./routing/testNetworks.js');
+  const engine = new PalmaTrafficEngine(false, { now: fixedClock().now, network: twoPanelSeed(false) });
+  for (let t = 0; t < 300; t++) engine.step(1);
+  engine.createIncident({ linkId: 'x-t', type: 'closure', capacityFactor: 0 });
+  const plan = engine.createPlan('x-t');
+  assert.equal(engine.applyPlan(plan.id), 'ok');
+  engine.step(1);
+
+  const state = engine.getState();
+  const setting = plan.settings.find((s) => s.panelId === 'pmv-s1')!;
+  const route = plan.alternatives.find((r) => r.id === setting.advertisedRouteId)!;
+  const panel = state.panels.find((p) => p.id === 'pmv-s1')!;
+  const advisory = state.advisories.find((a) => a.kind === 'diversion' && a.panelId === 'pmv-s1');
+  assert.ok(advisory, 'the plan diversion raises an advisory');
+  assert.notEqual(route.name, panel.alternativeLabel, 'the plan route differs from the fixed alternative');
+  assert.equal(advisory.alternativeRoad, route.name);
+  assert.ok(route.linkIds.includes(advisory.alternativeSegmentId!), 'alternative segment is on the advertised route');
+  assert.equal(advisory.panelMessage, setting.message);
+  // The navigation route ends where the advertised route ends and passes along it.
+  const segs = new Map(state.segments.map((s) => [s.id, s]));
+  const last = segs.get(route.linkIds[route.linkIds.length - 1])!;
+  const end = last.path[last.path.length - 1];
+  assert.ok(Math.abs(advisory.route!.destination.lat - end.lat) < 1e-4 && Math.abs(advisory.route!.destination.lng - end.lng) < 1e-4);
+  const routePoints = route.linkIds.flatMap((id) => segs.get(id)!.path);
+  const wp = advisory.route!.waypoints[0];
+  const minLat = Math.min(...routePoints.map((p) => p.lat)) - 1e-4;
+  const maxLat = Math.max(...routePoints.map((p) => p.lat)) + 1e-4;
+  const minLng = Math.min(...routePoints.map((p) => p.lng)) - 1e-4;
+  const maxLng = Math.max(...routePoints.map((p) => p.lng)) + 1e-4;
+  assert.ok(wp.lat >= minLat && wp.lat <= maxLat && wp.lng >= minLng && wp.lng <= maxLng, 'waypoint lies on the advertised route');
+
+  // Reverting the plan brings back the panel's own alternative.
+  assert.equal(engine.revertPlan(plan.id), 'ok');
+  engine.updatePanel('pmv-s1', { diversionPct: 30 });
+  const after = engine.getState().advisories.find((a) => a.kind === 'diversion' && a.panelId === 'pmv-s1')!;
+  assert.equal(after.alternativeRoad, panel.alternativeLabel);
 });

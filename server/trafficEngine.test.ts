@@ -45,18 +45,36 @@ test('advances signal state from GREEN to AMBER and next phase on step()', () =>
 
 test('manual timing update clamps green seconds and switches active phase when requested', () => {
   const engine = new PalmaTrafficEngine(false);
+  const start = engine.getState().intersections.find((n) => n.id === 'pm-arago')!;
+  // Ask for the phase that is not green, so the switch needs a clearance (FEAT-003 R8).
+  const target = start.signalColor === 'GREEN' ? (start.activePhaseIndex + 1) % start.phases.length : 1;
   const updated = engine.updateIntersectionTiming('pm-arago', {
     phaseDurations: { 'ara-in': 54, 'ara-ring': 5 },
     cycleOffsetSeconds: 18,
-    activePhaseIndex: 1,
+    activePhaseIndex: target,
   });
 
   assert.ok(updated);
   assert.equal(updated.phases[0].greenSeconds, 54);
   assert.equal(updated.phases[1].greenSeconds, updated.phases[1].minGreenSeconds);
   assert.equal(updated.cycleOffsetSeconds, 18);
-  assert.equal(updated.activePhaseIndex, 1);
-  assert.equal(updated.signalColor, 'GREEN');
+  // R8: AMBER 3 s → ALL_RED → requested green, never an instant switch.
+  assert.equal(updated.requestedPhaseIndex, target);
+  const seen: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const node = engine.getState().intersections.find((n) => n.id === 'pm-arago')!;
+    seen.push(node.signalColor);
+    if (node.signalColor === 'GREEN') {
+      assert.equal(node.activePhaseIndex, target);
+      break;
+    }
+    engine.step(1);
+  }
+  if (start.signalColor === 'GREEN') {
+    assert.equal(seen[0], 'AMBER');
+    assert.ok(seen.includes('ALL_RED'));
+  }
+  assert.equal(seen[seen.length - 1], 'GREEN');
 });
 
 test('PMV diversion shifts load from primary Aragó entry toward Ma-30 alternative corridor', () => {
@@ -91,6 +109,8 @@ test('PMV diversion shifts load from primary Aragó entry toward Ma-30 alternati
 
 test('autoOverflowPanels activates recommended diversion and optimizeBottlenecks regulates network', () => {
   const engine = new PalmaTrafficEngine(false);
+  // FEAT-002 Q1 calibration: the centre needs a few minutes of peak demand to congest.
+  for (let i = 0; i < 10; i++) engine.step(60);
   const res = engine.autoOverflowPanels();
   const afterOverflow = engine.getState();
 
@@ -115,7 +135,13 @@ test('green-wave mode synchronizes corridor offsets and favors corridor phases',
   assert.ok(portoPi && auditorium);
   assert.equal(portoPi.cycleOffsetSeconds, 0);
   assert.equal(auditorium.cycleOffsetSeconds, 14);
-  assert.equal(auditorium.activePhaseIndex, 0);
+  // R8: the favoured phase is requested; a different green clears first, then phase 0 is green.
+  if (auditorium.signalColor === 'GREEN') assert.equal(auditorium.activePhaseIndex, 0);
+  else assert.equal(auditorium.requestedPhaseIndex, 0);
+  for (let i = 0; i < 6; i++) engine.step(1);
+  const later = engine.getState().intersections.find((n) => n.id === 'pm-auditorium')!;
+  assert.equal(later.signalColor, 'GREEN');
+  assert.equal(later.activePhaseIndex, 0);
 });
 
 test('every corridor and panel references existing nodes, phases and segments', () => {

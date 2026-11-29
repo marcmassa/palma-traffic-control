@@ -223,8 +223,11 @@ export function stepFlow(graph: RoadGraph, ctx: FlowContext, dtSec: number): Flo
 /**
  * Corridor load from vehicles (R12): 0.6 × occupancy + 0.4 × outflow / capacity,
  * as a percentage in [0, 100]. Node saturation is deliberately not an input.
+ * `liveFactor` is the link's own live/free-flow duration ratio (FEAT-001 R12,
+ * clamped to [0.7, 2.5] by the caller), applied to that load; 1 = no live data.
  */
-export function linkLoadPct(occupancy: number, outflowPerMin: number, capacityVehPerMin: number): number {
+export function linkLoadPct(occupancy: number, outflowPerMin: number, capacityVehPerMin: number, liveFactor = 1): number {
   const flowRatio = capacityVehPerMin > 0 ? outflowPerMin / capacityVehPerMin : 0;
-  return Math.max(0, Math.min(100, (0.6 * occupancy + 0.4 * flowRatio) * 100));
+  const factor = Number.isFinite(liveFactor) && liveFactor > 0 ? liveFactor : 1;
+  return Math.max(0, Math.min(100, (0.6 * occupancy + 0.4 * flowRatio) * factor * 100));
 }

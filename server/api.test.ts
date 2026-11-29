@@ -292,14 +292,15 @@ test('R12: a heavier live/free-flow ratio raises the corridor load', async () =>
     });
     try {
       await post(srv.base, '/api/google-traffic-sync', undefined, { 'x-google-maps-key': 'test-key' });
+      // Links start empty: let vehicles enter, then compare the loads under each ratio.
+      for (let t = 0; t < 120; t++) srv.engine.step(1);
       return srv.engine.getState().segments.reduce((acc, s) => acc + s.currentLoadPct, 0);
     } finally {
       stub.restore();
       await srv.close();
     }
   };
-  // Non-strict: FEAT-002's flow model may saturate loads; the factor must never lower them
-  assert.ok((await loadsWith(2)) >= (await loadsWith(0.8)));
+  assert.ok((await loadsWith(2)) > (await loadsWith(0.8)));
 });
 
 test('R13: when every corridor fails, sync → 502 with the provider message and data kept', async () => {

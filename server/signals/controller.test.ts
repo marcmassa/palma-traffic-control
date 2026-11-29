@@ -3,7 +3,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SeededRng } from '../network/rng.js';
 import { actuatedController } from './actuated.js';
-import { ACTUATION_LIMITS, AMBER_SEC, clampActuation, DEFAULT_ACTUATION, type SignalTransition } from './controller.js';
+import {
+  ACTUATION_LIMITS,
+  advanceSignal,
+  AMBER_SEC,
+  clampActuation,
+  createSignalState,
+  DEFAULT_ACTUATION,
+  type PhaseDemand,
+  requestPhase,
+  type SignalTransition,
+} from './controller.js';
 import { controllerFor } from './index.js';
 import { maxPressureController } from './maxPressure.js';
 import { makeNode, runNode } from './testkit.js';
@@ -133,6 +143,52 @@ test('R8 + R2: a held green inserts no clearance', () => {
   assert.equal(transitions.length, 0);
   assert.ok(timeline.every((s) => s.color === 'GREEN' && s.phase === 0));
   assert.ok(timeline[timeline.length - 1].elapsed > 30, 'held past max green');
+});
+
+const noDemand = (n: number): PhaseDemand[] =>
+  Array.from({ length: n }, () => ({
+    queue: 0,
+    secondsSinceArrival: 1e6,
+    redWaitSec: 0,
+    downstreamFull: false,
+    pressure: 0,
+    hasDemand: false,
+  }));
+
+test('R8: an operator phase request runs AMBER 3 s → ALL_RED → requested green, then holds it', () => {
+  for (const controller of [actuatedController, maxPressureController, controllerFor('manual')]) {
+    const node = makeNode('req', [{ min: 10, max: 30 }, { min: 10, max: 30 }, { min: 10, max: 30 }]);
+    const state = createSignalState(node);
+    const first = requestPhase(node, state, 2, 25, 'manual', 0);
+    assert.equal(first?.kind, 'end-green');
+    assert.equal(node.signalColor, 'AMBER', 'no instant switch');
+    assert.equal(node.activePhaseIndex, 0);
+    assert.equal(node.requestedPhaseIndex, 2);
+    const colors: string[] = [];
+    for (let t = 1; t <= AMBER_SEC + 2 + 24; t++) {
+      advanceSignal(node, state, controller, noDemand(3), 1, t);
+      colors.push(`${node.signalColor}:${node.activePhaseIndex}`);
+    }
+    assert.deepEqual(colors.slice(0, AMBER_SEC + 2), ['AMBER:0', 'AMBER:0', 'ALL_RED:0', 'ALL_RED:0', 'GREEN:2']);
+    assert.ok(colors.slice(AMBER_SEC + 1).every((c) => c === 'GREEN:2'), 'requested green held for its hold time');
+    assert.equal(node.lastSwitchReason, 'manual');
+    assert.equal(node.requestedPhaseIndex, undefined);
+  }
+});
+
+test('R8: requesting the active green holds it without clearance; a request during clearance retargets it', () => {
+  const node = makeNode('same', [{ min: 10, max: 30 }, { min: 10, max: 30 }, { min: 10, max: 30 }]);
+  const state = createSignalState(node);
+  assert.equal(requestPhase(node, state, 0, 40, 'manual', 0), null);
+  assert.equal(node.signalColor, 'GREEN');
+  assert.equal(state.forcedGreenSec, 40);
+  requestPhase(node, state, 1, 0, 'manual', 0);
+  advanceSignal(node, state, actuatedController, noDemand(3), 1, 1);
+  requestPhase(node, state, 2, 0, 'fixed', 1);
+  assert.equal(node.signalColor, 'AMBER', 'clearance keeps running');
+  for (let t = 2; t <= AMBER_SEC + 2; t++) advanceSignal(node, state, actuatedController, noDemand(3), 1, t);
+  assert.equal(node.signalColor, 'GREEN');
+  assert.equal(node.activePhaseIndex, 2);
 });
 
 test('R3: actuated skips the empty middle phase and records skip', () => {

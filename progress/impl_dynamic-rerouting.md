@@ -42,3 +42,18 @@ take an optional `routeOverlay` prop.
 - While a plan controls a panel, auto-balance does not move it; revert restores
   `diversionPct`, `autoBalance`, `activeMessage` exactly.
 - Panel messages use the design literal `«ROUTE» · AHORRA N MIN`.
+
+## Post-review fixes
+
+- **Defect:** citizen advisories of a plan-controlled panel still named and routed the
+  panel's fixed alternative corridor.
+  **Cause:** `buildAdvisories` read `panel.alternativeSegmentId/alternativeLabel` only.
+  **Change:** `routing.advertisedRoute(state, panelId)` (engineRouting.ts) returns the
+  applied plan, setting and advertised route of a panel; `buildAdvisories` then uses
+  the route name as `alternativeRoad`, the first route link off the panel's primary
+  route as `alternativeSegmentId`, the setting's `savingSec` for the saving, a waypoint
+  at the middle of the route path and the route end as destination. Without a plan
+  the advisory is unchanged.
+  **Test:** citizenAdvisories.test.ts "FEAT-004: a plan-controlled panel advises the
+  route the applied plan advertises, not its fixed alternative" (also checks the
+  fixed alternative returns after revert).

@@ -7,7 +7,6 @@ import type {
   DynamicMessagePanel,
   IntersectionNode,
   LatLng,
-  LiveSpeed,
   MapScope,
 } from '../../../shared/types';
 import {
@@ -27,6 +26,7 @@ import {
   zoomAt as zoomViewAt,
 } from '../mapLayout';
 import { type RouteOverlayLine, RouteOverlaySvg } from './RouteOverlay';
+import { GOOGLE_RESTRICTED_COLOR, useSchematicPaths, vectorMapSegments } from '../compliance/vectorMapData';
 
 interface PalmaSimulationMapProps {
   scope: MapScope;
@@ -48,12 +48,6 @@ function loadColor(loadPct: number): string {
   if (loadPct >= 75) return '#ef4444';
   if (loadPct >= 55) return '#f59e0b';
   return '#22c55e';
-}
-
-function liveSpeedColor(speed: LiveSpeed): string {
-  if (speed === 'TRAFFIC_JAM') return '#b91c1c';
-  if (speed === 'SLOW') return '#f97316';
-  return '#4ade80';
 }
 
 function signalHex(color: IntersectionNode['signalColor']): string {
@@ -215,9 +209,11 @@ export function PalmaSimulationMap({
 
   const showUrban = k >= K_URBAN;
 
+  // FEAT-010 R12: schematic geometry only; Google-fed links drawn neutral, without load or times.
+  const schematic = useSchematicPaths();
   const visibleSegments = useMemo(
-    () => segments.filter((s) => s.scope === 'island' || showUrban),
-    [segments, showUrban]
+    () => vectorMapSegments(segments, schematic).filter((s) => s.scope === 'island' || showUrban),
+    [segments, schematic, showUrban]
   );
 
   // Screen-space clustering of urban signals at island zoom levels
@@ -422,13 +418,14 @@ export function PalmaSimulationMap({
           );
         })}
 
-        {/* Corridors (real road geometry once Google Routes has snapped them) */}
+        {/* Corridors: schematic geometry (Google-snapped geometry is shown only on the Google map, R12) */}
         {showCorridors &&
           visibleSegments.map((seg) => {
             const d = pathD(seg.path);
             const isDiverted = activeDivertedSegments.has(seg.id);
-            const color = isDiverted ? '#22d3ee' : loadColor(seg.currentLoadPct);
-            const speedSec = Math.max(0.5, Math.min(3.2, 65 / Math.max(12, seg.avgSpeedKmh)));
+            const restricted = seg.googleRestricted;
+            const color = isDiverted ? '#22d3ee' : restricted ? GOOGLE_RESTRICTED_COLOR : loadColor(seg.currentLoadPct);
+            const speedSec = restricted ? 2 : Math.max(0.5, Math.min(3.2, 65 / Math.max(12, seg.avgSpeedKmh)));
             const isUrban = seg.scope === 'urban';
             const w = (isUrban ? 3 : 3.5) * roadWidth * (k >= K_LABELS ? 1.4 : 1);
             const showPill = layout.pills.has(seg.id);
@@ -440,13 +437,10 @@ export function PalmaSimulationMap({
             return (
               <g key={seg.id}>
                 <title>
-                  {seg.name} · carga {seg.currentLoadPct}% · {seg.avgSpeedKmh} km/h
-                  {seg.liveDurationSec
-                    ? ` · Google: ${Math.round(seg.liveDurationSec / 60)} min (libre ${Math.round(
-                        (seg.staticDurationSec ?? 0) / 60
-                      )} min)`
-                    : ''}
-                  {linkAttribution(seg) ? ` · ${linkAttribution(seg)}` : ''}
+                  {restricted
+                    ? `${seg.name} · datos en vivo de Google: consúltalos en el mapa de Google`
+                    : `${seg.name} · carga ${seg.currentLoadPct}% · ${seg.avgSpeedKmh} km/h`}
+                  {!restricted && linkAttribution(seg) ? ` · ${linkAttribution(seg)}` : ''}
                 </title>
                 <path
                   d={d}
@@ -465,16 +459,6 @@ export function PalmaSimulationMap({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                {seg.liveSpans?.map((span, i) => (
-                  <path
-                    key={i}
-                    d={pathD(span.path)}
-                    fill="none"
-                    stroke={liveSpeedColor(span.speed)}
-                    strokeWidth={Math.max(1.2, w * 0.45)}
-                    strokeLinecap="round"
-                  />
-                ))}
                 <path
                   d={d}
                   fill="none"
@@ -503,7 +487,7 @@ export function PalmaSimulationMap({
                     </text>
                   </>
                 )}
-                {showPill && (
+                {showPill && !restricted && (
                   <g transform={`translate(${mid.x}, ${mid.y})`} pointerEvents="none">
                     <rect
                       x="-24"

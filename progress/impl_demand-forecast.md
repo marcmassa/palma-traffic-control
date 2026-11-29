@@ -40,3 +40,8 @@ forecast ring in `PalmaSimulationMap.tsx` (optional `predictedBottlenecks` prop)
 - Under the FEAT-002 Q1 calibration issue peak presets forecast 18–21 of 25 nodes as
   bottlenecks within 60 min (night: 2). With the same seed and no live data the clone
   replays the live run exactly, so R14 error is ~0 unless commands/autopilot/live data diverge.
+
+## Post-review fixes (2026-11-28, review_feat005-008)
+
+- D5-1 (R15): `GoogleMapsView` (the default map when a key is set) now takes an optional `predictedBottlenecks` prop (passed from `App.tsx`) and draws a violet hollow ring per predicted bottleneck, with the onset in the title. Pure helper `forecastMarkerSpecs` follows the node LOD (urban from zoom 12, gateways and the selected node always). Test: `client/src/components/googleForecastMarkers.test.ts` "R15 (D5-1)" ×2.
+- D5-2 (R14): `POST /api/clock` (`server/forecast/routes.ts`) now resets forecast accuracy and pending forecasts on any clock jump, not only backwards ones. Test: `server/forecast/api.test.ts` "R14 (D5-2): a forward clock jump discards pending forecasts and accuracy samples".

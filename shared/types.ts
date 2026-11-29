@@ -72,6 +72,8 @@ export interface IntersectionNode {
   redWaitSeconds?: number[];
   /** Seconds the current phase has been green. */
   greenElapsedSeconds?: number;
+  /** Phase an operator command asked for, served once the AMBER → ALL_RED clearance ends (FEAT-003 R8). */
+  requestedPhaseIndex?: number;
 }
 
 /** Speed category reported by Google Routes API (TRAFFIC_ON_POLYLINE). */

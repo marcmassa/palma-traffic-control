@@ -171,9 +171,24 @@ export interface ApplyOptions {
   message?: string;
 }
 
+/** FEAT-010 R4: what the applier did, with the previous values of every setting it touched. */
+export interface PlanAuditEvent {
+  kind: 'apply' | 'expire' | 'revert';
+  plan: ScheduledPlan;
+  /** Values before the change, by setting key. */
+  previous: Record<string, unknown>;
+  restored?: string[];
+  kept?: string[];
+  reason?: string;
+}
+
 export class PlanApplier {
+  /** FEAT-010: audit hook (set by the server for the live engine). */
+  observer?: (event: PlanAuditEvent) => void;
   private instances = new Map<string, Instance>();
   private owners = new Map<string, string>();
+  /** Simulated second an operator-approved (or operator-scheduled) plan last applied each setting (R12). */
+  private operatorAppliedAt = new Map<string, number>();
   private seq = 0;
   private recent: ScheduledPlan[] = [];
 
@@ -218,7 +233,7 @@ export class PlanApplier {
         this.activate(engine, inst);
         changed = true;
       } else if (inst.sp.status === 'active' && inst.endsAtSec !== undefined && nowSec >= inst.endsAtSec) {
-        const report = this.restore(engine, inst);
+        const report = this.restore(engine, inst, 'expire');
         inst.sp.status = 'expired';
         this.finish(inst);
         engine.logEvent(
@@ -235,10 +250,10 @@ export class PlanApplier {
   }
 
   /** Reverts an active plan now (autopilot rollback); the caller logs the event. */
-  revert(engine: PalmaTrafficEngine, instanceId: string): RestoreReport {
+  revert(engine: PalmaTrafficEngine, instanceId: string, reason?: string): RestoreReport {
     const inst = this.instances.get(instanceId);
     if (!inst || inst.sp.status !== 'active') throw new PlanError(404, `Plan activo ${instanceId} no encontrado`);
-    const report = this.restore(engine, inst);
+    const report = this.restore(engine, inst, 'revert', reason);
     inst.sp.status = 'reverted';
     this.finish(inst);
     return report;
@@ -254,6 +269,19 @@ export class PlanApplier {
   /** Simulated second an active instance was applied at. */
   appliedAtSec(instanceId: string): number | undefined {
     return this.instances.get(instanceId)?.appliedAtSec;
+  }
+
+  /**
+   * True when a setting is held by an operator decision (FEAT-006 R12): owned by an
+   * active operator-approved/scheduled plan, or applied by one less than `withinSec` ago.
+   * Kept apart from the engine's manual marks so expiry still restores it (R9).
+   */
+  isOperatorHeld(key: string, nowSec: number, withinSec: number): boolean {
+    const owner = this.owners.get(key);
+    const inst = owner ? this.instances.get(owner) : undefined;
+    if (inst && inst.sp.status === 'active' && inst.sp.source === 'operator') return true;
+    const at = this.operatorAppliedAt.get(key);
+    return at !== undefined && nowSec >= at && nowSec - at < withinSec;
   }
 
   /** True when the plan id is scheduled or active. */
@@ -317,6 +345,7 @@ export class PlanApplier {
         const ownerRec = owner ? this.instances.get(owner)?.records.get(key) : undefined;
         inst.records.set(key, ownerRec ? { value, prevOwner: owner, original: ownerRec.original } : { value, original: value });
         this.owners.set(key, inst.sp.id);
+        if (inst.sp.source === 'operator') this.operatorAppliedAt.set(key, nowSec);
       }
     }
     engine.asPlanner(() => {
@@ -333,6 +362,12 @@ export class PlanApplier {
     inst.endsAtSec = nowSec + Math.round(plan.durationMin * 60);
     inst.sp.appliedAtIso = engine.getSimDateTime();
     inst.sp.endsAtIso = formatMadridIso(engine.getSimMs() + plan.durationMin * 60_000);
+    this.observer?.({
+      kind: 'apply',
+      plan: structuredClone(inst.sp),
+      previous: Object.fromEntries([...inst.records].map(([key, rec]) => [key, rec.value])),
+      reason: message,
+    });
     engine.logEvent(
       'success',
       message ??
@@ -342,13 +377,15 @@ export class PlanApplier {
   }
 
   /** Restores the settings this instance still owns and nobody changed by hand since (R9). */
-  private restore(engine: PalmaTrafficEngine, inst: Instance): RestoreReport {
+  private restore(engine: PalmaTrafficEngine, inst: Instance, kind: 'expire' | 'revert', reason?: string): RestoreReport {
     const appliedAt = inst.appliedAtSec ?? Number.NEGATIVE_INFINITY;
     const restored: string[] = [];
     const kept: string[] = [];
     const writes: Array<[string, SettingValue]> = [];
     const keepNow = new Map<string, SettingValue>();
     const state = engine.getState();
+    const beforeRestore = new Map<string, SettingValue>();
+    if (this.observer) for (const key of inst.records.keys()) beforeRestore.set(key, readSetting(engine, state, key));
     for (const [key, rec] of [...inst.records].sort((a, b) => keyOrder(a[0]) - keyOrder(b[0]))) {
       const manualAt = engine.lastManualChange(key);
       if (this.owners.get(key) !== inst.sp.id) {
@@ -380,6 +417,16 @@ export class PlanApplier {
         for (const [key, value] of keepNow) if (value.kind === 'panel') writeSetting(engine, key, value);
       }
     });
+    if (this.observer) {
+      this.observer({
+        kind,
+        plan: structuredClone(inst.sp),
+        previous: Object.fromEntries(restored.map((key) => [key, beforeRestore.get(key)])),
+        restored,
+        kept,
+        reason,
+      });
+    }
     return { restored, kept };
   }
 

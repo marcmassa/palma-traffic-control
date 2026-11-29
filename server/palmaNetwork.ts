@@ -2187,12 +2187,21 @@ export function createInitialPanels(): DynamicMessagePanel[] {
 
 /**
  * Flow-model overrides of the heuristic seeding (FEAT-002, `server/network/seed.ts`).
- * `lanes` per corridor id; `exitShare` (local exit share) per `${nodeId}:${phaseIndex}`.
+ * `lanes` per corridor id; `exitShare` (local exit share) per `${nodeId}:${phaseIndex}`;
+ * `demandScale` multiplies every phase's MVP inflow before local demand is derived.
  */
 export const NETWORK_FLOW_OVERRIDES: {
   lanes: Record<string, number>;
   exitShare: Record<string, number>;
+  inflowIncludesCorridors: boolean;
+  demandScale: number;
 } = {
+  // Calibration (FEAT-002 Q1): the MVP phase inflows are a peak snapshot whose minor
+  // approaches already run at v/c ≈ 0.9–1.0 of their fixed greens, while FEAT-005 profiles
+  // multiply the base by up to ~1.4 at 08:00. Base demand is therefore 80 % of the MVP
+  // inflow; local demand is then net of corridor arrivals (`netLocalDemandPerMin`).
+  inflowIncludesCorridors: true,
+  demandScale: 0.8,
   lanes: {
     // Avingudes ring: three lanes per direction between Plaça d’Espanya and Porta des Camp.
     'seg-portacamp-espanya': 3,

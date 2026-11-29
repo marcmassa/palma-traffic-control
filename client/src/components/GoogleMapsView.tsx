@@ -105,6 +105,32 @@ interface GoogleMapsViewProps {
   onFallbackToVectorMap: () => void;
   /** FEAT-004 R14: selected primary and alternative routes. */
   routeOverlay?: readonly RouteOverlayLine[];
+  /** FEAT-005 R15: predicted bottlenecks, node id → onset minute. */
+  predictedBottlenecks?: ReadonlyMap<string, number>;
+}
+
+/**
+ * Centre and zoom that fit `b` in a `widthPx × heightPx` container (Web Mercator).
+ * Used instead of `fitBounds`, which could leave the longitude of the previous
+ * view when called while the map was still settling.
+ */
+export function frameFor(
+  b: BoundsLiteral,
+  widthPx: number,
+  heightPx: number,
+  paddingPx = 24
+): { center: { lat: number; lng: number }; zoom: number } {
+  const w = Math.max(64, widthPx - 2 * paddingPx);
+  const h = Math.max(64, heightPx - 2 * paddingPx);
+  const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+  const lngFrac = (b.east - b.west) / 360;
+  const latFrac = (mercY(b.north) - mercY(b.south)) / (2 * Math.PI);
+  const zoomX = Math.log2(w / 256 / lngFrac);
+  const zoomY = Math.log2(h / 256 / latFrac);
+  return {
+    center: { lat: (b.north + b.south) / 2, lng: (b.east + b.west) / 2 },
+    zoom: Math.max(9, Math.min(20, Math.floor(Math.min(zoomX, zoomY)))),
+  };
 }
 
 const SCOPE_BOUNDS: Record<MapScope, BoundsLiteral> = {
@@ -178,6 +204,39 @@ function loadGoogleMapsScript(apiKey: string): Promise<void> {
   });
 }
 
+export interface ForecastMarkerSpec {
+  nodeId: string;
+  position: LatLng;
+  title: string;
+  visible: boolean;
+}
+
+/**
+ * FEAT-005 R15: one ring marker per predicted bottleneck, with its onset in the
+ * title. Same level of detail as the node markers: urban nodes only from
+ * ZOOM_URBAN_NODES (below they are clustered), gateways and the selected node always.
+ */
+export function forecastMarkerSpecs(
+  intersections: readonly IntersectionNode[],
+  predicted: ReadonlyMap<string, number> | undefined,
+  zoom: number,
+  selectedId?: string
+): ForecastMarkerSpec[] {
+  if (!predicted || predicted.size === 0) return [];
+  const specs: ForecastMarkerSpec[] = [];
+  for (const node of intersections) {
+    const onset = predicted.get(node.id);
+    if (onset === undefined) continue;
+    specs.push({
+      nodeId: node.id,
+      position: { lat: node.lat, lng: node.lng },
+      title: `${node.code} ${node.name} · cuello de botella previsto en +${onset} min`,
+      visible: node.kind === 'island-gateway' || node.id === selectedId || zoom >= ZOOM_URBAN_NODES,
+    });
+  }
+  return specs;
+}
+
 function isPalmaPanel(panel: DynamicMessagePanel, nodesById: Map<string, IntersectionNode>): boolean {
   return nodesById.get(panel.sourceNodeId)?.kind === 'urban-signal';
 }
@@ -196,6 +255,7 @@ export function GoogleMapsView({
   onSelectPanel,
   onFallbackToVectorMap,
   routeOverlay,
+  predictedBottlenecks,
 }: GoogleMapsViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GoogleMapsMap | null>(null);
@@ -203,6 +263,7 @@ export function GoogleMapsView({
   const markersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   const clusterMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   const panelMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
+  const forecastMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   const polylinesRef = useRef<Map<string, GoogleMapsPolyline>>(new Map());
   /** FEAT-008 R16: hover text per corridor (name, load and live-data attribution). */
   const hoverTextRef = useRef<Map<string, string>>(new Map());
@@ -246,7 +307,11 @@ export function GoogleMapsView({
           streetViewControl: false,
           fullscreenControl: true,
         });
-        map.fitBounds(SCOPE_BOUNDS[scope], 24);
+        {
+          const f = frameFor(SCOPE_BOUNDS[scope], containerRef.current.clientWidth, containerRef.current.clientHeight);
+          map.setCenter(f.center);
+          map.setZoom(f.zoom);
+        }
 
         const trafficLayer = new window.google.maps.TrafficLayer();
         if (showGoogleTraffic) trafficLayer.setMap(map);
@@ -273,6 +338,8 @@ export function GoogleMapsView({
       clusterMarkersRef.current.clear();
       for (const pm of panelMarkersRef.current.values()) pm.setMap(null);
       panelMarkersRef.current.clear();
+      for (const fm of forecastMarkersRef.current.values()) fm.setMap(null);
+      forecastMarkersRef.current.clear();
       for (const p of polylinesRef.current.values()) p.setMap(null);
       polylinesRef.current.clear();
       for (const list of livePolylinesRef.current.values()) for (const p of list) p.setMap(null);
@@ -287,7 +354,12 @@ export function GoogleMapsView({
 
   // Frame the island or the city when the scope toggles
   useEffect(() => {
-    mapRef.current?.fitBounds(SCOPE_BOUNDS[scope], 24);
+    const map = mapRef.current;
+    const el = containerRef.current;
+    if (!map || !el) return;
+    const f = frameFor(SCOPE_BOUNDS[scope], el.clientWidth, el.clientHeight);
+    map.setCenter(f.center);
+    map.setZoom(f.zoom);
   }, [scope, mapReady]);
 
   useEffect(() => {
@@ -515,6 +587,45 @@ export function GoogleMapsView({
       marker.setMap(map);
     }
   }, [intersections, selectedId, zoom, mapReady]);
+
+  // Predicted bottlenecks (FEAT-005 R15): hollow violet ring around the node, onset in the title
+  useEffect(() => {
+    const map = mapRef.current;
+    const gmaps = window.google?.maps;
+    if (!map || !gmaps) return;
+    const specs = forecastMarkerSpecs(intersections, predictedBottlenecks, zoom, selectedId);
+    const shown = new Set(specs.map((s) => s.nodeId));
+    for (const [id, marker] of forecastMarkersRef.current) {
+      if (!shown.has(id)) {
+        marker.setMap(null);
+        forecastMarkersRef.current.delete(id);
+      }
+    }
+    const icon: GoogleMapsSymbol = {
+      path: gmaps.SymbolPath.CIRCLE,
+      scale: zoom >= ZOOM_FULL_LABELS ? 19 : 17,
+      fillColor: '#a78bfa',
+      fillOpacity: 0,
+      strokeColor: '#a78bfa',
+      strokeWeight: 2,
+    };
+    for (const spec of specs) {
+      let marker = forecastMarkersRef.current.get(spec.nodeId);
+      if (!marker) {
+        marker = new gmaps.Marker({ position: spec.position, icon });
+        const nodeId = spec.nodeId;
+        marker.addListener('click', () => selectHandlersRef.current.onSelectIntersection(nodeId));
+        forecastMarkersRef.current.set(spec.nodeId, marker);
+      } else {
+        marker.setIcon(icon);
+        marker.setPosition(spec.position);
+      }
+      marker.setTitle(spec.title);
+      // Below the node marker, so clicks on the node itself still select it.
+      marker.setZIndex(90);
+      marker.setMap(spec.visible ? map : null);
+    }
+  }, [intersections, predictedBottlenecks, selectedId, zoom, mapReady]);
 
   // PMV panels: urban ones only when the city is legible
   useEffect(() => {

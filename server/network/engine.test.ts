@@ -39,15 +39,12 @@ test('R4: generated vehicles over 1 h = Σ OD demand × scenario multiplier with
   const engine = new PalmaTrafficEngine(false, { now: fixedNow });
   // FEAT-005: the scenario multiplier is now time-varying (profile × surges), so it is
   // integrated over the hour from the engine's own per-origin demand multiplier.
-  const nodes = createInitialIntersections();
+  // FEAT-002 Q1: OD demand is the seeded per-origin demand (net of corridor arrivals).
+  const origins = engine.getOrigins();
   let expected = 0;
   const start = engine.getTotals().entered;
   for (let t = 0; t < 3600; t++) {
-    for (const n of nodes) {
-      n.phases.forEach((p, i) => {
-        expected += (p.inflowPerMin / 60) * engine.getDemandMultiplier(`local:${n.id}:${i}`);
-      });
-    }
+    for (const o of origins) expected += (o.vehPerHour / 3600) * engine.getDemandMultiplier(o.id);
     engine.step(1);
   }
   const generated = engine.getTotals().entered - start;
@@ -301,4 +298,17 @@ test('R17: FEAT-001 public methods keep their parameters and response shapes', (
   for (const key of ['tick', 'kpis', 'intersections', 'segments', 'panels', 'events', 'mode', 'scenario']) {
     assert.ok(key in state, key);
   }
+});
+
+// FEAT-002 Q1 (calibration) — regression: corridor arrivals are no longer seeded twice.
+test('Q1: morning-peak after 30 sim-min has fewer than 9 bottlenecks among urban nodes and conserves vehicles', () => {
+  const engine = new PalmaTrafficEngine(false, { seed: 1, now: fixedNow, strictConservation: true });
+  engine.setScenario('morning-peak');
+  for (let t = 0; t < 1800; t++) engine.step(1);
+  const state = engine.getState();
+  const urban = state.intersections.filter((n) => n.kind === 'urban-signal');
+  const bottlenecks = urban.filter((n) => n.isBottleneck).length;
+  assert.ok(bottlenecks < 9, `${bottlenecks} of ${urban.length} urban nodes are bottlenecks`);
+  const totals = engine.getTotals();
+  assert.ok(Math.abs(totals.entered - totals.inNetwork - totals.exited) < 1e-6);
 });

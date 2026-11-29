@@ -12,12 +12,18 @@ import {
 import type { CitizenAdvisory } from '../../../shared/types';
 import { CitizenMap, loadColor, type CitizenMapScope } from './CitizenMap';
 import {
+  disableBackgroundPush,
   enableBackgroundPush,
   notificationSupport,
   registerServiceWorker,
+  requestPermissionAfterNotice,
   showAdvisoryNotification,
 } from './notifications';
 import { useLiveState } from './useLiveState';
+import { ConsentBanner } from './consent/ConsentBanner';
+import { readConsent, saveConsent, type ConsentRecord } from './consent/store';
+import { PushNoticeDialog } from './PushNoticeDialog';
+import { Attributions, LegalLinks, SimulationDisclosure } from '../compliance/SimulationDisclosure';
 
 const ROADS_COLLAPSED = 6;
 
@@ -132,10 +138,20 @@ export function CitizenApp() {
   const seenIdsRef = useRef<Set<string> | null>(null);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const support = useMemo(notificationSupport, []);
+  // FEAT-010 R10/R11: consent choice, asked on the first visit and from the permanent link.
+  const [consent, setConsent] = useState<ConsentRecord | null>(() => readConsent());
+  const [consentOpen, setConsentOpen] = useState<boolean>(
+    () => readConsent() === null || new URL(window.location.href).searchParams.has('consentimiento')
+  );
+  // FEAT-010 R7: the notice dialog resolves this before the browser permission prompt.
+  const noticeResolveRef = useRef<((accepted: boolean) => void) | null>(null);
+  const [noticeOpen, setNoticeOpen] = useState(false);
 
-  // Register the service worker (no permission prompt) and renew push if already allowed.
+  // Renew background push only for a citizen who already turned notifications on
+  // (no service worker, no storage, no prompt otherwise).
   useEffect(() => {
     let active = true;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
     void registerServiceWorker().then(async (registration) => {
       registrationRef.current = registration;
       if (registration && 'Notification' in window && Notification.permission === 'granted') {
@@ -188,7 +204,14 @@ export function CitizenApp() {
 
   const handleEnableNotifications = useCallback(async () => {
     if (!('Notification' in window)) return;
-    const result = await Notification.requestPermission();
+    const result = await requestPermissionAfterNotice(
+      () =>
+        new Promise<boolean>((resolve) => {
+          noticeResolveRef.current = resolve;
+          setNoticeOpen(true);
+        })
+    );
+    if (result === 'dismissed') return;
     setPermission(result);
     if (result !== 'granted') return;
     const registration = registrationRef.current ?? (await registerServiceWorker());
@@ -196,18 +219,56 @@ export function CitizenApp() {
     if (registration) setBackgroundPush(await enableBackgroundPush(registration));
   }, []);
 
+  const closeNotice = useCallback((accepted: boolean) => {
+    setNoticeOpen(false);
+    noticeResolveRef.current?.(accepted);
+    noticeResolveRef.current = null;
+  }, []);
+
+  const handleDisableNotifications = useCallback(async () => {
+    await disableBackgroundPush(registrationRef.current);
+    setBackgroundPush(false);
+  }, []);
+
+  const chooseConsent = useCallback((categories: ConsentRecord['categories']) => {
+    setConsent(saveConsent(categories));
+    setConsentOpen(false);
+  }, []);
+
   const showAdvisory = useCallback((id: string) => {
     setHighlightId(id);
     setBanner(null);
   }, []);
 
+  const compliance = (
+    <>
+      {consentOpen && (
+        <ConsentBanner current={consent} onChoose={chooseConsent} onClose={consent ? () => setConsentOpen(false) : undefined} />
+      )}
+      {noticeOpen && <PushNoticeDialog onAccept={() => closeNotice(true)} onCancel={() => closeNotice(false)} />}
+    </>
+  );
+  const footer = (
+    <footer className="cz-footer">
+      <p>No manipules el móvil mientras conduces.</p>
+      <SimulationDisclosure className="cz-disclosure" />
+      {state && <Attributions ids={state.attributions ?? []} className="cz-attributions" />}
+      <LegalLinks onConsentSettings={() => setConsentOpen(true)} />
+    </footer>
+  );
+
   if (!state) {
     return (
-      <main className="cz-shell">
-        <p className="cz-loading" role="status">
-          Conectando con el centro de control de tráfico…
-        </p>
-      </main>
+      <>
+        <main className="cz-shell">
+          <h1 className="visually-hidden">Tráfico de Palma</h1>
+          <p className="cz-loading" role="status">
+            Conectando con el centro de control de tráfico…
+          </p>
+          {footer}
+        </main>
+        {compliance}
+      </>
     );
   }
 
@@ -220,6 +281,7 @@ export function CitizenApp() {
   const roads = [...state.segments].sort((a, b) => b.currentLoadPct - a.currentLoadPct);
   const visibleRoads = showAllRoads ? roads : roads.slice(0, ROADS_COLLAPSED);
   return (
+    <>
     <main className="cz-shell">
       <header className="cz-header">
         <div>
@@ -329,6 +391,12 @@ export function CitizenApp() {
               : 'Avisos activados mientras esta página siga abierta (puede estar en segundo plano).'}
           </p>
         )}
+        {support === 'ready' && permission === 'granted' && backgroundPush && (
+          <button type="button" className="cz-secondary-button" onClick={handleDisableNotifications}>
+            <BellOff aria-hidden="true" size={22} />
+            Desactivar avisos en segundo plano
+          </button>
+        )}
         {support === 'ready' && permission === 'denied' && (
           <p className="cz-note">
             <BellOff aria-hidden="true" size={18} />
@@ -393,7 +461,9 @@ export function CitizenApp() {
         </button>
       </section>
 
-      <footer className="cz-footer">No manipules el móvil mientras conduces.</footer>
+      {footer}
     </main>
+    {compliance}
+    </>
   );
 }

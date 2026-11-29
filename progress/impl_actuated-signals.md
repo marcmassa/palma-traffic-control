@@ -45,3 +45,26 @@ bulb and parameter sliders. Engine hook `onSignalTransition(listener)`.
   greens; the favoured green takes the slack.
 - FEAT-001 amber tests in `server/mvp.test.ts` and `server/trafficEngine.test.ts` now
   expect the 2 s ALL_RED (R8) before the next green.
+
+## Post-review fixes
+
+- **Defect (R8):** operator commands (manual phase priority `activePhaseIndex`,
+  `triggerBottleneckFlush`, `setMode('green-wave')`, `optimizeBottlenecks`, and the
+  FEAT-006 planner/autopilot actions that call them) switched green instantly
+  (deviation 1 above, now withdrawn).
+  **Cause:** `forceGreen` called `startGreen` directly, bypassing the clearance.
+  **Change:** new `requestPhase` in `server/signals/controller.ts`: a different green
+  starts AMBER 3 s at once and the requested phase is served when ALL_RED ends
+  (`NodeSignalState.requested`, held for the command's hold time); the active green is
+  only held; a request during clearance retargets it. `forceGreen` uses it and returns
+  the clearance left, which is added to the flush boost window so it still covers 20 s
+  (12 s for optimise) of green. Wire: optional `IntersectionNode.requestedPhaseIndex`.
+  Adaptive green start keeps the hold countdown.
+  **Tests:** controller.test.ts "R8: an operator phase request runs AMBER 3 s → ALL_RED →
+  requested green, then holds it", "R8: requesting the active green holds it without
+  clearance; a request during clearance retargets it"; engine.test.ts "R8: operator
+  priority goes AMBER 3 s → ALL_RED → requested green and holds it", "R8: flush, green
+  wave, global optimisation and planner actions never switch a green instantly" (both
+  fail with the old `startGreen` path). Updated FEAT-001 tests in
+  `server/trafficEngine.test.ts` ("manual timing update …", "green-wave mode …") now
+  assert the clearance, then the target phase.

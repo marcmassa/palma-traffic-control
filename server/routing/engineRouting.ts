@@ -4,6 +4,7 @@ import type {
   DiversionPlan,
   DynamicMessagePanel,
   Incident,
+  PanelSetting,
   Route,
   TrafficEvent,
 } from '../../shared/types.js';
@@ -161,6 +162,20 @@ export function computePlan(state: RoutingState, host: RoutingHost, targetLinkId
 
 export function controlsPanel(state: RoutingState, panelId: string): boolean {
   return state.overrides[panelId] !== undefined;
+}
+
+/** Route an applied plan advertises on a panel, with its setting; undefined if no plan controls the panel. */
+export function advertisedRoute(
+  state: RoutingState,
+  panelId: string
+): { plan: DiversionPlan; setting: PanelSetting; route: Route } | undefined {
+  for (const applied of Object.values(state.applied)) {
+    if (!(panelId in applied.before)) continue;
+    const setting = applied.plan.settings.find((s) => s.panelId === panelId);
+    const route = applied.plan.alternatives.find((r) => r.id === setting?.advertisedRouteId);
+    if (setting && route) return { plan: applied.plan, setting, route };
+  }
+  return undefined;
 }
 
 /** Panels as the flow model must see them: plan-controlled ones divert along the plan's links. */

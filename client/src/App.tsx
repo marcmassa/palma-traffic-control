@@ -27,7 +27,10 @@ import { PalmaSimulationMap } from './components/PalmaSimulationMap';
 import { ForecastTimeline, predictedBottleneckMap, type NewSurgeInput } from './components/ForecastTimeline';
 import { buildRouteOverlay, RouteOverlayLegend, type RouteSelection } from './components/RouteOverlay';
 import { RoutePanel } from './components/RoutePanel';
+import { PlanComparison } from './components/PlanComparison';
 import { DataSourcesPanel } from './components/DataSourcesPanel';
+import { Attributions, LegalLinks, SimulationDisclosure } from './compliance/SimulationDisclosure';
+import { operatorAttributionIds } from './compliance/operatorAttributions';
 import { StateStore, WS_PROTOCOL_VERSION } from './net/stateStore';
 
 const STORAGE_GMAPS_KEY = 'proxffic_gmaps_key';
@@ -38,7 +41,8 @@ const LEGACY_STORAGE_GMAPS_KEY = 'palmaflow_gmaps_key';
 const CLIENT_LIVE_SYNC_MS = 5 * 60 * 1000;
 
 export function App() {
-  const envGoogleKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ?? '';
+  // `?.`: outside Vite (DOM tests under tsx) import.meta.env is undefined.
+  const envGoogleKey = (import.meta.env?.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ?? '';
   const [googleMapsKey, setGoogleMapsKey] = useState<string>(() => {
     const legacy = localStorage.getItem(LEGACY_STORAGE_GMAPS_KEY);
     if (legacy && !localStorage.getItem(STORAGE_GMAPS_KEY)) {
@@ -213,6 +217,27 @@ export function App() {
     }
     const fresh = await fetch('/api/state');
     if (fresh.ok) setState((await fresh.json()) as SimulationState);
+  }
+
+  // FEAT-006: action plans (approve, schedule, cancel) and the autopilot switch.
+  async function handleApprovePlan(planId: string) {
+    await sendJson('POST', `/api/plans/${encodeURIComponent(planId)}/approve`, {});
+    announce('Plan aprobado y aplicado');
+  }
+
+  async function handleSchedulePlan(planId: string, startIso: string) {
+    await sendJson('POST', `/api/plans/${encodeURIComponent(planId)}/schedule`, { startIso });
+    announce(`Plan programado para ${startIso.slice(11, 16)}`);
+  }
+
+  async function handleCancelPlan(id: string) {
+    await sendJson('DELETE', `/api/plans/scheduled/${encodeURIComponent(id)}`);
+    announce('Plan programado cancelado');
+  }
+
+  async function handleToggleAutopilot(enabled: boolean) {
+    await sendJson('POST', '/api/autopilot', { enabled });
+    announce(`Piloto automático ${enabled ? 'activado' : 'desactivado'}`);
   }
 
   async function handleSetClock(iso: string) {
@@ -411,6 +436,12 @@ export function App() {
 
       {/* Main Interactive Map Region */}
       <main id="main-map" className="map-workspace" tabIndex={-1}>
+        {/* FEAT-010 R3/R13: simulation disclosure and provider attributions, always visible */}
+        <div className="compliance-bar">
+          <SimulationDisclosure />
+          <Attributions ids={operatorAttributionIds(state, mapEngine === 'google')} />
+          <LegalLinks />
+        </div>
         <div className="control-toolbar" role="region" aria-label="Controles de simulación y mapa">
           <div className="control-group">
             <span className="control-group-label">Vista</span>
@@ -661,6 +692,7 @@ export function App() {
               onSelectPanel={handleSelectPanel}
               onFallbackToVectorMap={() => setMapEngine('vector')}
               routeOverlay={routeOverlay}
+              predictedBottlenecks={predictedBottleneckMap(state.forecast)}
             />
           ) : (
             <PalmaSimulationMap
@@ -732,6 +764,17 @@ export function App() {
           onAddSurge={handleAddSurge}
           onRemoveSurge={handleRemoveSurge}
           onRunForecast={handleRunForecast}
+        />
+
+        <PlanComparison
+          planner={state.planner}
+          autopilot={state.autopilot}
+          intersections={state.intersections}
+          simDateTime={state.simDateTime}
+          onApprove={handleApprovePlan}
+          onSchedule={handleSchedulePlan}
+          onCancel={handleCancelPlan}
+          onToggleAutopilot={handleToggleAutopilot}
         />
 
         <RoutePanel

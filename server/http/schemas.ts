@@ -99,6 +99,13 @@ export function createSchemas(tables: SchemaTables) {
     },
     optimize: { body: noBody },
     autopilot: { body: z.object({ enabled: z.boolean() }) },
+    // FEAT-006 action planner (server/planner/routes.ts): unknown plan → 404, applied → 409 there.
+    planApprove: { params: idParams, body: z.object({ operator: z.string().max(60).optional() }) },
+    planSchedule: {
+      params: idParams,
+      body: z.object({ startIso: isoDateTime, operator: z.string().max(60).optional() }),
+    },
+    planCancel: { params: idParams },
     googleTrafficSync: {
       body: noBody,
       headers: z.looseObject({ 'x-google-maps-key': z.string().max(200).optional() }),

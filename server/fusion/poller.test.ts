@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EAST, jsonResponse, NORTH, stubFetch } from '../providers/fixtures/links.js';
 import { HereProvider } from '../providers/here.js';
+import { createProviderRegistry, readLimits } from '../providers/registry.js';
 import type { Provider, ProviderId } from '../providers/types.js';
 import { createRedactor } from '../security/redact.js';
 import { fuseAll } from './fusion.js';
@@ -120,4 +121,40 @@ test('T15/R3 key appears in no status, event or error across a failing and a suc
   const ok = JSON.stringify(poller.status());
   for (const text of [failing, ok, ...events]) assert.ok(!text.includes(KEY), text);
   assert.equal(poller.status()[0].status, 'ok');
+});
+
+test('FEAT-008: GOOGLE_TRAFFIC_REFRESH_SEC=0 syncs Google once at start, then manual only; unset polls every 300 s', async () => {
+  // Interval derivation: an explicit 0 in either variable wins; unset = 300 s.
+  assert.equal(readLimits({ GOOGLE_TRAFFIC_REFRESH_SEC: '0' }, 'google').pollSec, 0);
+  assert.equal(readLimits({ GOOGLE_TRAFFIC_REFRESH_SEC: '0', GOOGLE_POLL_SEC: '300' }, 'google').pollSec, 0);
+  assert.equal(readLimits({ GOOGLE_POLL_SEC: '0' }, 'google').pollSec, 0);
+  assert.equal(readLimits({}, 'google').pollSec, 300);
+
+  const runFor = async (env: Record<string, string>) => {
+    let now = T0;
+    let calls = 0;
+    const reg = createProviderRegistry(
+      { GOOGLE_MAPS_API_KEY: 'g-key-000001', GOOGLE_MAX_PER_MIN: '1000', GOOGLE_MAX_PER_DAY: '100000', ...env },
+      {
+        now: () => now,
+        googleFetchNetwork: async () => {
+          calls++;
+          const live = { delayFactor: 1.2, liveDurationSec: 120, staticDurationSec: 100, distanceMeters: 800, path: EAST.path, spans: [] };
+          return { live: { [EAST.linkId]: live }, errors: [] };
+        },
+      }
+    );
+    const poller = new Poller({ providers: reg.providers, links: () => [EAST], redact: reg.redact, now: () => now });
+    for (let minute = 0; minute <= 60; minute++) {
+      await poller.pollDue();
+      now += 60_000;
+    }
+    return { calls, pollSec: reg.providers[0].pollSec };
+  };
+  const once = await runFor({ GOOGLE_TRAFFIC_REFRESH_SEC: '0' });
+  assert.equal(once.calls, 1, 'one sync at start, none after');
+  assert.equal(once.pollSec, 0, 'reported as manual (0) to the engine');
+  const every = await runFor({});
+  assert.equal(every.pollSec, 300);
+  assert.equal(every.calls, 13, 'every 300 s over one hour');
 });

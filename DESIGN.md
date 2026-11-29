@@ -18,7 +18,9 @@ working offline.
 
 Users: traffic operators in a control room (desktop browser), citizens who
 follow diversions on a phone through the read-only citizen view (`/ciutada/`),
-and hackathon demo audiences. The public demo is open: it has no login.
+and hackathon demo audiences. Reading and the citizen view (`/ciutada/`) are public;
+every control action needs an operator token (roles viewer/operator/supervisor,
+FEAT-010) and is written to a hash-chained audit trail.
 
 ---
 
@@ -35,8 +37,11 @@ and hackathon demo audiences. The public demo is open: it has no login.
   and says so in the UI.
 - **Secrets stay on the server**: provider keys are read from the environment
   and never returned in an API response or WebSocket message.
-- **Operator in the loop**: automatic actions (auto-balance, autopilot) are
-  opt-in, visible and reversible.
+- **Operator in the loop**: automatic actions are visible, reversible and never
+  override an operator. Auto-balance is opt-in per panel. The rule-based autopilot
+  is ON by default (human decision 2026-11-28; `AUTOPILOT_ENABLED=0` disables it):
+  it acts only through engine commands, rolls back plans that underperform, and
+  holds off settings changed by an operator or owned by an operator-approved plan.
 
 ---
 

@@ -26,6 +26,13 @@ export function buildReport(
   };
 }
 
+/** R7 cell: district, its recovery time after 1× and its lowest discharge share. */
+function districtCell(d: StressVerdict['slowestDistrict']): string {
+  if (!d) return '—';
+  const recovery = !d.recoveryMeasured ? 'recovery not reached' : d.recoverySec === null ? 'not recovered' : `${d.recoverySec} s`;
+  return `${d.id}: ${recovery}, min ${d.minSharePct} %`;
+}
+
 export function reportMarkdown(report: StressReport): string {
   const lines = [
     '# Stress report',
@@ -33,21 +40,31 @@ export function reportMarkdown(report: StressReport): string {
     `Generated ${report.generatedAt} · ${report.total} runs · ${report.failed} failed · ` +
       `${report.durationSec / 3600} h stress + ${report.recoverySec / 60} min recovery at 1×`,
     '',
-    '| Run | Verdict | Failure | Worst queue (veh) | Worst red wait (s) | Throughput (veh/h) |',
-    '|---|---|---|---|---|---|',
+    '| Run | Verdict | Failure | Worst queue (veh) | Worst red wait (s) | Throughput (veh/h) | Worst entry queue (veh) | Worst phase queue (veh) | Slowest-recovering district |',
+    '|---|---|---|---|---|---|---|---|---|',
   ];
+  const queue = (q: { id: string; veh: number } | null | undefined) => (q ? `${q.veh} (${q.id})` : '—');
   for (const v of report.runs) {
     const failure = v.failure
       ? `${v.failure.kind} at ${v.failure.at} s${v.failure.id ? ` (${v.failure.id})` : ''}`
       : '—';
     lines.push(
-      `| ${runLabel(v.run)} | ${v.ok ? 'PASS' : 'FAIL'} | ${failure} | ${v.worstQueue} | ${v.worstRedWaitSec} | ${v.throughputVehH} |`
+      `| ${runLabel(v.run)} | ${v.ok ? 'PASS' : 'FAIL'} | ${failure} | ${v.worstQueue} | ${v.worstRedWaitSec} | ${v.throughputVehH} | ` +
+        `${queue(v.worstEntryQueue)} | ${queue(v.worstPhaseQueue)} | ${districtCell(v.slowestDistrict)} |`
     );
   }
   const failures = report.runs.filter((v) => v.failure);
   if (failures.length > 0) {
     lines.push('', '## Failures', '');
-    for (const v of failures) lines.push(`- **${runLabel(v.run)}**: ${(v.failure?.detail ?? '').split('\n')[0]}`);
+    for (const v of failures) {
+      lines.push(`- **${runLabel(v.run)}**: ${(v.failure?.detail ?? '').split('\n')[0]}`);
+      for (const f of (v.failures ?? []).slice(1)) lines.push(`  - also ${f.kind} at ${f.at} s${f.id ? ` (${f.id})` : ''}: ${f.detail}`);
+    }
+  }
+  const warnings = [...new Set(report.runs.flatMap((v) => v.warnings ?? []))];
+  if (warnings.length > 0) {
+    lines.push('', '## Warnings', '');
+    for (const w of warnings) lines.push(`- ${w}`);
   }
   return `${lines.join('\n')}\n`;
 }

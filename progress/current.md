@@ -2,37 +2,32 @@
 
 ## Active Task
 
-Roadmap implementation by sub-agents in waves (shared working tree, file
-ownership per agent). All reviews (`/done`) deferred by the human to the end of
-the app: features stay `in_progress` until the final review.
+None. Roadmap FEAT-001…008, FEAT-010 and FEAT-011 implemented, reviewed or self-closed,
+deployed to https://proxffic.vercel.app (350/350 tests, typecheck, build, check.sh PASS).
 
 ## Progress
 
-- [x] Specs FEAT-001…FEAT-009 written; FEAT-001…008 approved by MarcMassa
-      (session 2026-11-28, "All 8, in waves"); `maxConcurrent` raised to 8
-- [x] FEAT-009 maritime-traffic spec → `spec_ready` (NOT approved yet)
-- [x] App renamed to Proxffic (UI, README, package, health, DESIGN.md)
-- [x] Deployed to Vercel production: https://proxffic.vercel.app (`api/index.ts`
-      re-exports `server/index.ts` default). Server keys `GOOGLE_MAPS_API_KEY`,
-      `TOMTOM_API_KEY` set as production env vars; no browser key.
-- [ ] Wave 1 running: FEAT-001 (MVP gaps), FEAT-002 (flow model), FEAT-008 phase 1
-      (providers + fusion, no engine/index wiring)
-- [ ] Wave 2 after FEAT-002: FEAT-003, FEAT-004, FEAT-005, FEAT-007; FEAT-008 phase 2
-- [ ] Wave 3: FEAT-006
+- [x] `done`: FEAT-001, 003, 004, 005, 006, 007, 008, 010, 011
+- [x] Closing reviews for 001–008 in [review_feat001-004.md](review_feat001-004.md) and
+      [review_feat005-008.md](review_feat005-008.md); all review defects fixed with tests
+- [x] FEAT-010: role tokens (CONTROL_TOKEN = supervisor until OPERATOR_TOKENS is set),
+      hash-chained audit, consent, legal pages (placeholders), CSP/HSTS, R12 schematic maps
+- [x] FEAT-011: stress matrix now 36/36 FAIL (unbounded queue growth; see impl note)
+- [x] Human decisions recorded in [decisions.md](decisions.md)
 
-## Pending
+## Pending (human)
 
-- Security review handoff in [handoff.md](handoff.md) (write authorization,
-  Routes quota/credential isolation, command validation) — part of the final review.
-- Vercel: simulation state lives in one function instance (resets on idle, not
-  shared between instances); control endpoints are public.
-- Final review of FEAT-001…008 (architect-qa `/done`) at the end of the app.
-
-## Blockers
-
-- None
+- FEAT-002 closure: transition was blocked for its agent → run
+  `./.agents/bootstrap.sh workflow-transition --feature-id FEAT-002 --target done`, then T27/T28
+- FEAT-009 maritime-traffic: `spec_ready`, not approved
+- FEAT-010 legal placeholders: data controller, DPO, hosting outside EEA, push legal basis,
+  ENS category, Google-terms reading (Q1–Q5)
+- Open assumptions: FEAT-003 Q1, FEAT-004 Q1/Q2 + route-following share, FEAT-006 Q2 and
+  one-bottleneck-per-forecast, FEAT-007 Q1 (no CI), `TOMTOM_ENABLED=1` guard
+- FEAT-010 and FEAT-011 were self-closed by their implementers: no independent review yet
+- Nothing committed: the working tree holds all FEAT-002…011 work; `progress/work/stress/`
+  is untracked and not ignored
 
 ## Next Step
 
-When FEAT-002 finishes: transition FEAT-003/004/005/007 to `in_progress` and
-launch wave 2 with FEAT-002's public API in the briefs.
+Commit (when the human asks), then human decisions above.
