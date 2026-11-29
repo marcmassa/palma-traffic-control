@@ -1,4 +1,4 @@
-import type { CandidatePlan, PlanAction, ScheduledPlan, SimulationState } from '../../shared/types.js';
+import type { CandidatePlan, DiversionPlan, PlanAction, ScheduledPlan, SimulationState } from '../../shared/types.js';
 import { formatMadridIso, parseSimIso } from '../time/simClock.js';
 import type { PalmaTrafficEngine } from '../trafficEngine.js';
 
@@ -72,14 +72,35 @@ export function settingKeys(state: SimulationState, action: PlanAction, diversio
   }
 }
 
+/** A diversion resolved into a fresh stored plan when applied: FEAT-004 link plan or FEAT-012 area plan. */
+export function isPlannedDiversion(engine: PalmaTrafficEngine, a: PlanAction): boolean {
+  if (a.kind !== 'diversion' || a.panels) return false;
+  if (a.areaBottleneckId) return engine.hasNode(a.areaBottleneckId);
+  return !!a.targetLinkId && engine.hasLink(a.targetLinkId);
+}
+
+/**
+ * Computes the fresh plan of a planned diversion on `engine` (stored plans go
+ * stale after 60 s); returns it when it sets at least one panel.
+ */
+export function freshDiversionPlan(engine: PalmaTrafficEngine, a: PlanAction): DiversionPlan | undefined {
+  if (!isPlannedDiversion(engine, a) || a.kind !== 'diversion') return undefined;
+  if (a.areaBottleneckId) {
+    const area = engine.createAreaPlan(a.areaBottleneckId);
+    return 'settings' in area && area.settings.length > 0 ? area : undefined;
+  }
+  const plan = engine.createPlan(a.targetLinkId as string);
+  return plan.settings.length > 0 ? plan : undefined;
+}
+
 /** Settings a whole plan changes (FEAT-004 diversions previewed on a quiet clone). */
 export function planSettingKeys(engine: PalmaTrafficEngine, plan: CandidatePlan): string[] {
   const state = engine.getState();
   const keys = new Set<string>();
   for (const a of plan.actions) {
     let panels: string[] | undefined;
-    if (a.kind === 'diversion' && !a.panels && a.targetLinkId) {
-      panels = engine.clone({ events: false, history: false }).createPlan(a.targetLinkId).settings.map((s) => s.panelId);
+    if (isPlannedDiversion(engine, a)) {
+      panels = freshDiversionPlan(engine.clone({ events: false, history: false }), a)?.settings.map((s) => s.panelId) ?? [];
     }
     for (const k of settingKeys(state, a, panels)) keys.add(k);
   }
@@ -150,10 +171,9 @@ export function applyAction(engine: PalmaTrafficEngine, action: PlanAction): str
         }
         return undefined;
       }
-      if (!action.targetLinkId || !engine.hasLink(action.targetLinkId)) return undefined;
-      // A fresh FEAT-004 plan for the same link: stored plans go stale after 60 s.
-      const plan = engine.createPlan(action.targetLinkId);
-      if (plan.settings.length === 0) return undefined;
+      // A fresh FEAT-004 link plan or FEAT-012 area plan: stored plans go stale after 60 s.
+      const plan = freshDiversionPlan(engine, action);
+      if (!plan) return undefined;
       return engine.applyPlan(plan.id) === 'ok' ? plan.id : undefined;
     }
     case 'metering':
@@ -339,11 +359,8 @@ export class PlanApplier {
     // Resolve fresh FEAT-004 plans first: their panels are the settings to record.
     const actions = engine.asPlanner(() =>
       plan.actions.map((a) => {
-        if (a.kind !== 'diversion' || a.panels || !a.targetLinkId || !engine.hasLink(a.targetLinkId)) {
-          return { action: a, fresh: undefined as string | undefined };
-        }
-        const fresh = engine.createPlan(a.targetLinkId);
-        return { action: a, fresh: fresh.settings.length > 0 ? fresh.id : undefined };
+        if (!isPlannedDiversion(engine, a)) return { action: a, fresh: undefined as string | undefined };
+        return { action: a, fresh: freshDiversionPlan(engine, a)?.id };
       })
     );
     for (const { action, fresh } of actions) {

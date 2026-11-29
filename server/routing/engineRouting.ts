@@ -20,7 +20,8 @@ import {
   isClosed,
   removeIncident,
 } from './incidents.js';
-import { type FlowSnapshot, planForLink } from './planner.js';
+import { type CongestedArea, congestedArea } from './area.js';
+import { type AreaBypassMissing, type FlowSnapshot, isAreaBypassMissing, planAroundArea, planForLink } from './planner.js';
 import { kShortestRoutes, type LinkCost, linkCostSec } from './router.js';
 
 /** A plan applied later than this after it was computed is stale (design, 409). */
@@ -157,7 +158,30 @@ export function flowSnapshot(state: RoutingState, host: RoutingHost): FlowSnapsh
 /** Computes and stores a plan for a link (R8–R11); it is not applied. */
 export function computePlan(state: RoutingState, host: RoutingHost, targetLinkId: string): DiversionPlan {
   const id = `plan-${++state.planSeq}`;
-  const plan = planForLink(host.graph, targetLinkId, flowSnapshot(state, host), { id });
+  return storePlan(state, host, planForLink(host.graph, targetLinkId, flowSnapshot(state, host), { id }));
+}
+
+/** Congested area of a bottleneck from the engine's current node saturations (FEAT-012 R1). */
+export function areaOf(host: RoutingHost, bottleneckId: string): CongestedArea {
+  return congestedArea({ intersections: [...host.graph.nodes.values()] }, host.graph, bottleneckId);
+}
+
+/**
+ * Computes and stores a diversion plan around a bottleneck's congested area
+ * (FEAT-012 R1–R6); it is not applied. Without a bypass it stores nothing and
+ * returns the `no-area-bypass` reason.
+ */
+export function computeAreaPlan(state: RoutingState, host: RoutingHost, bottleneckId: string): DiversionPlan | AreaBypassMissing {
+  const result = planAroundArea(host.graph, flowSnapshot(state, host), areaOf(host, bottleneckId), {
+    id: `plan-${state.planSeq + 1}`,
+  });
+  if (isAreaBypassMissing(result)) return result;
+  state.planSeq++;
+  return storePlan(state, host, result);
+}
+
+function storePlan(state: RoutingState, host: RoutingHost, plan: DiversionPlan): DiversionPlan {
+  const id = plan.id;
   state.plans[id] = plan;
   state.planOrder.push(id);
   while (state.planOrder.length > PLAN_KEEP) {
@@ -340,12 +364,20 @@ export function onIncidentChange(
     if (!state.applied[plan.id]) continue;
     const uses =
       plan.targetLinkId === linkId ||
-      Object.values(plan.panelPrimaryLinkIds ?? {}).some((ids) => ids.includes(linkId));
+      Object.values(plan.panelPrimaryLinkIds ?? {}).some((ids) => ids.includes(linkId)) ||
+      // FEAT-012: an area plan also depends on its bypasses having capacity.
+      (plan.areaBottleneckId !== undefined && plan.alternatives.some((r) => r.linkIds.includes(linkId)));
     if (!uses || handledTargets.has(plan.targetLinkId)) continue;
     handledTargets.add(plan.targetLinkId);
     const panelIds = Object.keys(applied.before);
     undoPlan(state, host, plan.id);
-    const fresh = computePlan(state, host, plan.targetLinkId);
+    // FEAT-012: an area plan is recomputed around its area, never replaced by a link plan.
+    const area = plan.areaBottleneckId ? computeAreaPlan(state, host, plan.areaBottleneckId) : undefined;
+    if (area && isAreaBypassMissing(area)) {
+      host.event('info', `Plan ${plan.id} retirado: sin desvío útil tras el cambio en ${linkName(host, linkId)}.`);
+      continue;
+    }
+    const fresh = area ?? computePlan(state, host, plan.targetLinkId);
     recomputed.push(fresh);
     if (fresh.settings.some((s) => s.diversionPct > 0)) {
       doPlan(state, host, fresh, (p) => panelIds.includes(p.id) || p.autoBalance, 'auto');

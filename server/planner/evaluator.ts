@@ -1,4 +1,4 @@
-import type { CandidatePlan, PlanAction, PlanEvaluation, RunMetrics } from '../../shared/types.js';
+import type { AreaSplit, CandidatePlan, PlanAction, PlanEvaluation, RunMetrics } from '../../shared/types.js';
 import type { PalmaTrafficEngine } from '../trafficEngine.js';
 import { applyActions } from './applier.js';
 
@@ -14,6 +14,8 @@ export const EVALUATION_HORIZON_MIN = 30;
 export const ORIGIN_QUEUE_WEIGHT = 0.5;
 /** A candidate is recommended only when it beats the baseline by this share (R5). */
 export const MIN_IMPROVEMENT = 0.05;
+/** A candidate with a diversion must also beat the best candidate without one by this share (FEAT-012 R8). */
+export const MIN_IMPROVEMENT_OVER_NON_DIVERSION = 0.03;
 /** Wall-time budget of one evaluation (R13). */
 export const EVALUATION_BUDGET_MS = 3_000;
 
@@ -30,6 +32,8 @@ export interface RunSample {
   /** Vehicles that left the network / passed a stop line during the step. */
   exited: number;
   discharged: number;
+  /** FEAT-012 R9: part of `delayVeh` inside each tracked area (see `getRunSample`). */
+  areaDelayVeh?: number[];
 }
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -42,6 +46,8 @@ const round3 = (v: number) => Math.round(v * 1000) / 1000;
  */
 export class RunAccumulator {
   private delayVehSec = 0;
+  /** FEAT-012 R9: delay inside each tracked area (entries of `RunSample.areaDelayVeh`). */
+  private areaDelayVehSec: number[] = [];
   private originVehSec = 0;
   private queuedVehSec = 0;
   private discharged = 0;
@@ -53,6 +59,9 @@ export class RunAccumulator {
 
   add(s: RunSample, dtSec: number): void {
     this.delayVehSec += s.delayVeh * dtSec;
+    s.areaDelayVeh?.forEach((v, i) => {
+      this.areaDelayVehSec[i] = (this.areaDelayVehSec[i] ?? 0) + v * dtSec;
+    });
     this.originVehSec += s.originQueuedVeh * dtSec;
     this.queuedVehSec += s.queuedVeh * dtSec;
     this.discharged += s.discharged;
@@ -82,6 +91,13 @@ export class RunAccumulator {
       scoreByMinute: [...this.byMinute],
     };
   }
+
+  /** Delay inside area `i` and everywhere else, in veh·h; the two sum to `metrics().delayVehH` (FEAT-012 R9). */
+  areaSplit(i = 0): AreaSplit {
+    const delayVehH = round3(this.delayVehSec / 3600);
+    const areaDelayVehH = Math.min(delayVehH, round3((this.areaDelayVehSec[i] ?? 0) / 3600));
+    return { areaDelayVehH, outsideDelayVehH: round3(delayVehH - areaDelayVehH) };
+  }
 }
 
 /** Quiet copy of the engine to evaluate from (no events, no history, running). */
@@ -94,23 +110,28 @@ export function snapshotOf(engine: PalmaTrafficEngine): PalmaTrafficEngine {
 /** Simulated seconds stepped between two yields of an asynchronous evaluation. */
 export const YIELD_EVERY_SEC = 300;
 
-/** Steps one run, yielding every `chunkSec` simulated seconds; returns its metrics. */
+/**
+ * Steps one run, yielding every `chunkSec` simulated seconds; returns its
+ * metrics and its delay split by each area in `areas` (FEAT-012 R9).
+ */
 function* runSteps(
   snapshot: PalmaTrafficEngine,
   actions: readonly PlanAction[],
   horizonSec: number,
-  chunkSec: number
-): Generator<void, RunMetrics> {
+  chunkSec: number,
+  areas: ReadonlyArray<ReadonlySet<string>> = []
+): Generator<void, { metrics: RunMetrics; areas: AreaSplit[] }> {
   const run = snapshot.clone({ events: false, history: false });
   run.setPaused(false);
   if (actions.length > 0) applyActions(run, actions);
   const acc = new RunAccumulator();
+  const sampleAreas = areas.length > 0 ? areas : undefined;
   for (let t = 0; t < horizonSec; t++) {
     run.step(1);
-    acc.add(run.getRunSample(), 1);
+    acc.add(run.getRunSample(sampleAreas), 1);
     if ((t + 1) % chunkSec === 0 && t + 1 < horizonSec) yield;
   }
-  return acc.metrics();
+  return { metrics: acc.metrics(), areas: areas.map((_, i) => acc.areaSplit(i)) };
 }
 
 function drain<T>(gen: Generator<void, T>): T {
@@ -122,26 +143,49 @@ function drain<T>(gen: Generator<void, T>): T {
 
 /** Runs `actions` on a fresh clone of `snapshot` for `horizonSec` simulated seconds. */
 export function runPlan(snapshot: PalmaTrafficEngine, actions: readonly PlanAction[], horizonSec: number): RunMetrics {
-  return drain(runSteps(snapshot, actions, horizonSec, Number.POSITIVE_INFINITY));
+  return drain(runSteps(snapshot, actions, horizonSec, Number.POSITIVE_INFINITY)).metrics;
 }
 
-/** Ranks candidates by improvement over the baseline; under `minImprovement` → not recommended (R5). */
+/** True when a candidate's actions include a diversion (FEAT-012 R8). */
+export function hasDiversion(actions: readonly PlanAction[]): boolean {
+  return actions.some((a) => a.kind === 'diversion');
+}
+
+/**
+ * Ranks candidates by improvement over the baseline; under `minImprovement` →
+ * not recommended (R5). A candidate with a diversion (`diversion: true`) is
+ * recommended only when it also scores at least `minOverNonDiversion` better
+ * than the best candidate without one that was run (FEAT-012 R8).
+ */
 export function rankResults(
   baseline: RunMetrics,
-  runs: Array<{ planId: string; metrics: RunMetrics }>,
-  minImprovement = MIN_IMPROVEMENT
+  runs: Array<{ planId: string; metrics: RunMetrics; diversion?: boolean; area?: AreaSplit }>,
+  minImprovement = MIN_IMPROVEMENT,
+  minOverNonDiversion = MIN_IMPROVEMENT_OVER_NON_DIVERSION
 ): PlanEvaluation[] {
   const improvementOf = (m: RunMetrics) => (baseline.score > 0 ? (baseline.score - m.score) / baseline.score : 0);
+  const nonDiversion = runs.filter((r) => !r.diversion).map((r) => r.metrics.score);
+  const bestNonDiversion = nonDiversion.length > 0 ? Math.min(...nonDiversion) : undefined;
   return runs
     .map((r) => ({ ...r, improvement: improvementOf(r.metrics) }))
     .sort((a, b) => b.improvement - a.improvement || a.planId.localeCompare(b.planId))
-    .map((r, i) => ({
-      planId: r.planId,
-      metrics: r.metrics,
-      improvementPct: Math.round(r.improvement * 1000) / 10,
-      recommended: r.improvement >= minImprovement - 1e-12,
-      rank: i + 1,
-    }));
+    .map((r, i) => {
+      const vsBest =
+        r.diversion && bestNonDiversion !== undefined && bestNonDiversion > 0
+          ? (bestNonDiversion - r.metrics.score) / bestNonDiversion
+          : undefined;
+      const beatsNonDiversion =
+        !r.diversion || bestNonDiversion === undefined || r.metrics.score <= (1 - minOverNonDiversion) * bestNonDiversion + 1e-9;
+      return {
+        planId: r.planId,
+        metrics: r.metrics,
+        improvementPct: Math.round(r.improvement * 1000) / 10,
+        recommended: r.improvement >= minImprovement - 1e-12 && beatsNonDiversion,
+        rank: i + 1,
+        ...(r.area ?? {}),
+        ...(vsBest !== undefined ? { vsBestNonDiversionPct: Math.round(vsBest * 1000) / 10 } : {}),
+      };
+    });
 }
 
 export interface EvaluateOptions {
@@ -154,7 +198,10 @@ export interface EvaluateOptions {
 }
 
 export interface EvaluationResult {
+  /** Shared do-nothing run (identical for every group of one evaluation). */
   baseline: RunMetrics;
+  /** FEAT-012 R9: the baseline's delay inside and outside this group's congested area. */
+  baselineArea?: AreaSplit;
   results: PlanEvaluation[];
   wallMs: number;
   /** The budget ran out: only the candidates evaluated so far are ranked. */
@@ -190,8 +237,18 @@ function* evaluationSteps(
   const budget = opts.budgetMs ?? EVALUATION_BUDGET_MS;
   const horizonSec = Math.round(horizonMin * 60);
   const snapshot = snapshotOf(engine);
-  const baseline = yield* runSteps(snapshot, [], horizonSec, chunkSec);
-  const runs: Array<Array<{ planId: string; metrics: RunMetrics }>> = groups.map(() => []);
+  // FEAT-012 R9: each group's congested area (from its candidates, else from the snapshot).
+  const areas = groups.map((plans) => {
+    const first = plans[0];
+    if (!first) return new Set<string>();
+    return new Set(first.areaNodeIds ?? snapshot.getCongestedArea(first.bottleneckNodeId));
+  });
+  // One baseline run, its delay split by every group's area.
+  const base = yield* runSteps(snapshot, [], horizonSec, chunkSec, areas);
+  const baseline = base.metrics;
+  const runs: Array<Array<{ planId: string; metrics: RunMetrics; diversion: boolean; area?: AreaSplit }>> = groups.map(
+    () => []
+  );
   let truncated = false;
   let lastRunMs = elapsed();
   const longest = Math.max(0, ...groups.map((g) => g.length));
@@ -205,7 +262,8 @@ function* evaluationSteps(
         truncated = true;
         break outer;
       }
-      runs[g].push({ planId: plan.id, metrics: yield* runSteps(snapshot, plan.actions, horizonSec, chunkSec) });
+      const run = yield* runSteps(snapshot, plan.actions, horizonSec, chunkSec, [areas[g]]);
+      runs[g].push({ planId: plan.id, metrics: run.metrics, diversion: hasDiversion(plan.actions), area: run.areas[0] });
       lastRunMs = elapsed() - start;
     }
   }
@@ -214,6 +272,7 @@ function* evaluationSteps(
     baseline,
     groups: groups.map((plans, g) => ({
       baseline,
+      baselineArea: base.areas[g],
       results: rankResults(baseline, runs[g], opts.minImprovement),
       wallMs,
       truncated: runs[g].length < plans.length,

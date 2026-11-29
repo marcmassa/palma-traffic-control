@@ -59,3 +59,9 @@ vector/citizen maps without Google geometry (R12); drift tests (R19/R20). 350/35
 travel, spillback and origin queues; vehicle conservation every tick (R6), seeded determinism and clone() (R15/R16).
 Calibration Q1 resolved by human decision (net local demand, ratio balancing, demandScale 0.8; see decisions.md).
 Closing review PASS (review_feat001-004.md); transition run by the human. See [impl_network-flow-model.md](impl_network-flow-model.md).
+
+2026-11-29 — FEAT-012 area-aware-diversion done: congested area (bottleneck + saturated nodes ≤ 2 links), Yen with node
+exclusion, bypass to the rejoin node ≤ 1.5 × free-flow (else `no-area-bypass`), through-share and 80 % spare caps, upstream
+panel ranking with gateways (R1–R6); area plan alone and with adaptive in the FEAT-006 generator, 3 % bar over the best
+non-diversion plan, area/outside delay in evaluator and UI (R7–R9). R10: no recommended diversion on the reference network
+(best +2.1 % vs adaptive at pm-manacor); crafted network +28 %. 401/401 tests. See [impl_area-aware-diversion.md](impl_area-aware-diversion.md).

@@ -223,7 +223,7 @@
       "title": "Diversions that bypass the whole congested area",
       "description": "Measured after route following (FEAT-004 fix): diversions send traffic to the same end node through its other approaches, which then saturate (e.g. -40 % when closing Aragó→Espanya). Make diversions avoid the whole congested area, check capacity up to the rejoin point, divert only through-traffic (not traffic ending in the area), pick panels further upstream (gateways), and recommend a diversion only when it beats the best non-diversion plan.",
       "type": "feat",
-      "status": "in_progress",
+      "status": "done",
       "sdd": true,
       "priority": "P1",
       "agent": "typescript-implementer",

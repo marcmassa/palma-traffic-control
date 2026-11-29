@@ -243,3 +243,44 @@ export function routeFollowSeed(): SeedInput {
   const panels = [testPanel('pmv-s', 's', 's-x', 's-a', false)];
   return { intersections, segments, panels, overrides: { exitShare: { 's:0': 0.05, 'a:0': 0.05, 'c:0': 0.05 } } };
 }
+
+/**
+ * Engine network for FEAT-012 (area-aware diversion): panel PMV-S at S feeds a
+ * congested area X → Y (both saturated, short links of low capacity) on its way
+ * to T; a bypass S → B → T with spare capacity avoids both area nodes and rejoins
+ * at T. A second approach S → C → Y enters the area at Y (not a bypass).
+ */
+export function areaBypassSeed(): SeedInput {
+  const p = {
+    s: { lat: 39.57, lng: 2.6 },
+    x: { lat: 39.57, lng: 2.61 },
+    y: { lat: 39.57, lng: 2.62 },
+    t: { lat: 39.57, lng: 2.63 },
+    b: { lat: 39.58, lng: 2.615 },
+    c: { lat: 39.565, lng: 2.61 },
+  };
+  const intersections = [
+    testNode('s', { ...p.s, inflowPerMin: 60, outflowPerMin: 200 }),
+    testNode('x', { ...p.x, outflowPerMin: 12 }),
+    testNode('y', { ...p.y, outflowPerMin: 12 }),
+    testNode('t', { ...p.t, outflowPerMin: 200 }),
+    testNode('b', { ...p.b, outflowPerMin: 200 }),
+    testNode('c', { ...p.c, outflowPerMin: 200 }),
+  ];
+  const segments = [
+    segment('s-x', 's', 'x', p.s, p.x, 60),
+    segment('x-y', 'x', 'y', p.x, p.y, 8),
+    segment('y-t', 'y', 't', p.y, p.t, 8),
+    segment('s-c', 's', 'c', p.s, p.c, 60),
+    segment('c-y', 'c', 'y', p.c, p.y, 60),
+    segment('s-b', 's', 'b', p.s, p.b, 200),
+    segment('b-t', 'b', 't', p.b, p.t, 200),
+  ];
+  const panels = [testPanel('pmv-s', 's', 's-x', 's-b', false)];
+  return {
+    intersections,
+    segments,
+    panels,
+    overrides: { exitShare: { 's:0': 0.04, 'x:0': 0.05, 'y:0': 0.05, 'c:0': 0.05, 'b:0': 0.05 } },
+  };
+}

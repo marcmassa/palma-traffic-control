@@ -46,6 +46,7 @@ import type { DiversionPlan, Incident, Route } from '../shared/types.js';
 import type { IncidentInput } from './routing/incidents.js';
 import { limitIncidentLinks } from './routing/incidents.js';
 import * as routing from './routing/engineRouting.js';
+import type { AreaBypassMissing } from './routing/planner.js';
 import {
   advanceSignal,
   clampActuation,
@@ -1575,6 +1576,21 @@ export class PalmaTrafficEngine {
     return structuredClone(routing.computePlan(this.routingState, this.routingHost(), targetLinkId));
   }
 
+  /**
+   * Computes (does not apply) a diversion plan around a bottleneck's congested
+   * area (FEAT-012 R1–R6), or the `no-area-bypass` reason when no route avoids it.
+   */
+  public createAreaPlan(bottleneckNodeId: string): DiversionPlan | AreaBypassMissing {
+    if (!this.graph.nodes.has(bottleneckNodeId)) throw new Error(`Unknown node ${bottleneckNodeId}`);
+    return structuredClone(routing.computeAreaPlan(this.routingState, this.routingHost(), bottleneckNodeId));
+  }
+
+  /** Node ids of a bottleneck's congested area in the current state, sorted (FEAT-012 R1). */
+  public getCongestedArea(bottleneckNodeId: string): string[] {
+    if (!this.graph.nodes.has(bottleneckNodeId)) return [];
+    return [...routing.areaOf(this.routingHost(), bottleneckNodeId).nodeIds].sort();
+  }
+
   public getPlan(planId: string): DiversionPlan | undefined {
     const plan = this.routingState.plans[planId];
     return plan ? structuredClone(plan) : undefined;
@@ -1695,17 +1711,36 @@ export class PalmaTrafficEngine {
    * queues plus the slowed share of moving vehicles), stop-line queue, origin
    * queue, and what exited / was discharged in the last step.
    */
-  public getRunSample(): { delayVeh: number; queuedVeh: number; originQueuedVeh: number; exited: number; discharged: number } {
+  public getRunSample(areas?: ReadonlyArray<ReadonlySet<string>>): {
+    delayVeh: number;
+    queuedVeh: number;
+    originQueuedVeh: number;
+    exited: number;
+    discharged: number;
+    /** FEAT-012 R9: part of `delayVeh` on links entering (and local queues of) each area's nodes. */
+    areaDelayVeh?: number[];
+  } {
     let queuedVeh = 0;
     let slowedVeh = 0;
+    const sets = areas ?? [];
+    const areaDelayVeh = sets.map(() => 0);
     for (const link of this.graph.links.values()) {
       queuedVeh += link.queuedVeh;
+      let delay = link.queuedVeh;
       if (link.movingVeh > 0) {
         const factor = Math.max(1, this.segmentById.get(link.id)?.googleDelayFactor ?? 1);
-        slowedVeh += link.movingVeh * (1 - 1 / factor);
+        const slowed = link.movingVeh * (1 - 1 / factor);
+        slowedVeh += slowed;
+        delay += slowed;
       }
+      if (delay > 0) for (let i = 0; i < sets.length; i++) if (sets[i].has(link.toId)) areaDelayVeh[i] += delay;
     }
-    for (const local of this.graph.phaseLocals.values()) queuedVeh += local.queuedVeh;
+    for (const [key, local] of this.graph.phaseLocals) {
+      queuedVeh += local.queuedVeh;
+      if (sets.length === 0 || !(local.queuedVeh > 0)) continue;
+      const nodeId = key.slice(0, key.lastIndexOf(':'));
+      for (let i = 0; i < sets.length; i++) if (sets[i].has(nodeId)) areaDelayVeh[i] += local.queuedVeh;
+    }
     let originQueuedVeh = 0;
     for (const origin of this.graph.origins.values()) originQueuedVeh += origin.queuedVeh;
     const w = this.window;
@@ -1715,6 +1750,7 @@ export class PalmaTrafficEngine {
       originQueuedVeh,
       exited: w.exited[w.idx],
       discharged: w.discharged[w.idx],
+      ...(areas ? { areaDelayVeh } : {}),
     };
   }
 

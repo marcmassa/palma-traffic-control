@@ -31,6 +31,11 @@ export interface ComparisonRow {
   delta: MetricDelta;
   improvementPct: number;
   recommended: boolean;
+  /** FEAT-012 R9: delay inside / outside the bottleneck's congested area (veh·h), when evaluated. */
+  areaDelayVehH?: number;
+  outsideDelayVehH?: number;
+  /** FEAT-012 R8: improvement of a diversion over the best plan without one (%). */
+  vsBestNonDiversionPct?: number;
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -48,6 +53,7 @@ export function describeAction(a: PlanAction, nodeName: (id: string) => string =
     case 'green-wave':
       return `Onda verde ${a.corridorId}`;
     case 'diversion':
+      if (a.areaBottleneckId) return `Desvío por PMV alrededor del área congestionada de ${nodeName(a.areaBottleneckId)}`;
       return a.panels
         ? `PMV ${a.panels.map((p) => `${p.panelId} ${p.diversionPct}%`).join(', ')}`
         : `Plan de desvío FEAT-004 sobre ${a.targetLinkId ?? a.planId}`;
@@ -82,6 +88,9 @@ export function comparisonRows(group: PlanGroup, intersections: IntersectionNode
         },
         improvementPct: res.improvementPct,
         recommended: res.recommended,
+        ...(res.areaDelayVehH !== undefined ? { areaDelayVehH: res.areaDelayVehH } : {}),
+        ...(res.outsideDelayVehH !== undefined ? { outsideDelayVehH: res.outsideDelayVehH } : {}),
+        ...(res.vsBestNonDiversionPct !== undefined ? { vsBestNonDiversionPct: res.vsBestNonDiversionPct } : {}),
       };
     });
 }
@@ -201,6 +210,8 @@ export function PlanComparison({
             <div style={small}>
               <strong style={{ color: 'var(--text-primary)' }}>{nodeName(g.bottleneckNodeId)}</strong> · horizonte {g.horizonMin} min ·
               evaluado {g.evaluatedAtIso.slice(11, 16)} en {g.wallMs} ms{g.truncated ? ' · parcial (presupuesto agotado)' : ''}
+              {g.areaNodeIds ? ` · área congestionada: ${g.areaNodeIds.length} nodos` : ''}
+              {g.areaDiversionReason?.startsWith('no-area-bypass') ? ' · sin desvío que evite el área' : ''}
             </div>
             <table style={{ borderCollapse: 'collapse', fontSize: '0.72rem', inlineSize: '100%' }}>
               <thead>
@@ -212,6 +223,9 @@ export function PlanComparison({
                   <th style={cell}>Cola pico</th>
                   <th style={cell}>Cola origen veh·h</th>
                   <th style={cell}>Salidas veh/h</th>
+                  <th style={cell} title="Retraso dentro del área congestionada / fuera de ella">
+                    Área / fuera veh·h
+                  </th>
                   <th style={cell} />
                 </tr>
               </thead>
@@ -224,6 +238,9 @@ export function PlanComparison({
                   <td style={cell}>{b.peakQueue}</td>
                   <td style={cell}>{r1(b.originQueueVehH)}</td>
                   <td style={cell}>{b.throughputVehH}</td>
+                  <td style={cell} data-testid="plan-baseline-area">
+                    {g.baselineArea ? `${r1(g.baselineArea.areaDelayVehH)} / ${r1(g.baselineArea.outsideDelayVehH)}` : '—'}
+                  </td>
                   <td style={cell} />
                 </tr>
                 {rows.map((row) => (
@@ -252,6 +269,14 @@ export function PlanComparison({
                     </td>
                     <td style={{ ...cell, color: deltaColor(row.delta.throughputVehH, false) }}>
                       {row.metrics.throughputVehH} ({signed(row.delta.throughputVehH)})
+                    </td>
+                    <td style={cell} data-testid="plan-area">
+                      {row.areaDelayVehH !== undefined && row.outsideDelayVehH !== undefined
+                        ? `${r1(row.areaDelayVehH)} / ${r1(row.outsideDelayVehH)}`
+                        : '—'}
+                      {row.vsBestNonDiversionPct !== undefined && (
+                        <div style={small}>{signed(row.vsBestNonDiversionPct, ' %')} vs mejor sin desvío</div>
+                      )}
                     </td>
                     <td style={{ ...cell, display: 'flex', gap: '0.25rem' }}>
                       {onApprove && (

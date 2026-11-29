@@ -8,7 +8,7 @@ import {
   evaluateGroups,
   evaluateGroupsAsync,
 } from './evaluator.js';
-import { generateCandidates, rankedBottlenecks } from './generators.js';
+import { type AreaDiversionReport, generateCandidates, rankedBottlenecks } from './generators.js';
 
 /**
  * Action planner service (FEAT-006): on each new forecast it generates
@@ -21,7 +21,7 @@ import { generateCandidates, rankedBottlenecks } from './generators.js';
 /** Predicted bottlenecks a forecast refresh evaluates (decision 2026-11-29 (b)). */
 export const MAX_BOTTLENECKS_PER_FORECAST = 3;
 
-type GroupStart = { nodeId: string; candidates: CandidatePlan[]; atIso: string; atSec: number };
+type GroupStart = { nodeId: string; candidates: CandidatePlan[]; atIso: string; atSec: number; area: AreaDiversionReport };
 
 export interface ActionPlannerOptions {
   engine: PalmaTrafficEngine;
@@ -152,9 +152,10 @@ export class ActionPlanner {
   }
 
   private startGroup(nodeId: string): GroupStart | undefined {
-    const candidates = generateCandidates(this.engine, nodeId, { durationMin: this.horizonMin });
+    const area: AreaDiversionReport = {};
+    const candidates = generateCandidates(this.engine, nodeId, { durationMin: this.horizonMin, report: area });
     if (candidates.length === 0) return undefined;
-    return { nodeId, candidates, atIso: this.engine.getSimDateTime(), atSec: this.engine.getState().tick };
+    return { nodeId, candidates, atIso: this.engine.getSimDateTime(), atSec: this.engine.getState().tick, area };
   }
 
   private finishGroup(
@@ -173,6 +174,15 @@ export class ActionPlanner {
       results: r.results,
       wallMs: r.wallMs,
       truncated: r.truncated,
+      ...(start.area.areaNodeIds ? { areaNodeIds: start.area.areaNodeIds } : {}),
+      ...(start.area.areaDiversionReason
+        ? {
+            areaDiversionReason: start.area.detail
+              ? `${start.area.areaDiversionReason}:${start.area.detail}`
+              : start.area.areaDiversionReason,
+          }
+        : {}),
+      ...(r.baselineArea ? { baselineArea: r.baselineArea } : {}),
     };
   }
 

@@ -32,7 +32,25 @@ export interface GenerateOptions {
   durationMin?: number;
   /** Start of the plans (default: now in simulated time). */
   startIso?: string;
+  /** Filled with the bottleneck's congested area and the area diversion's outcome (FEAT-012 R1, R6). */
+  report?: AreaDiversionReport;
 }
+
+/** What the area-aware diversion generator found for one bottleneck (FEAT-012). */
+export interface AreaDiversionReport {
+  areaNodeIds?: string[];
+  /** `ok`, `no-area-bypass` (with `detail`), or why the plan sets no panel. */
+  areaDiversionReason?: string;
+  detail?: string;
+}
+
+/**
+ * Signal plan combined with the area diversion (R7). The generator cannot run
+ * the candidates, so "best" is the prior measured on the reference network
+ * (FEAT-006 impl note: adaptive mode is the only recommended signal plan, then
+ * max-pressure retime, then flush), among the signal plans generated.
+ */
+export const SIGNAL_PLAN_PRIORITY = ['adaptive', 'retime', 'flush'] as const;
 
 /** The predicted bottlenecks of a forecast, most severe first (then earliest onset). */
 export function rankedBottlenecks(f: Forecast | undefined): string[] {
@@ -201,12 +219,35 @@ export function generateCandidates(
     });
   }
 
+  // Diversion (FEAT-012 R7): around the congested area, alone and with the best signal plan.
+  const preview = engine.clone({ events: false, history: false });
+  const area = preview.createAreaPlan(nodeId);
+  const areaNodeIds = area.areaNodeIds ?? [nodeId];
+  if (opts.report) {
+    opts.report.areaNodeIds = [...areaNodeIds];
+    opts.report.areaDiversionReason = area.reason;
+    if ('detail' in area) opts.report.detail = area.detail;
+  }
+  if ('settings' in area && area.settings.some((s) => s.diversionPct > 0)) {
+    const areaAction: PlanAction = { kind: 'diversion', planId: area.id, areaBottleneckId: nodeId };
+    const label = `Desvío alrededor del área congestionada de ${node.code} (${area.settings.length} PMV, ${areaNodeIds.length} nodos evitados)`;
+    byKind.diversion.push({ variant: 'area', kind: 'diversion', label, actions: [areaAction] });
+    const best = SIGNAL_PLAN_PRIORITY.map((v) => byKind['signal-plan'].find((d) => d.variant === v)).find((d) => d);
+    if (best) {
+      byKind.diversion.push({
+        variant: `area+${best.variant}`,
+        kind: 'diversion',
+        label: `${label} + ${best.label.charAt(0).toLowerCase()}${best.label.slice(1)}`,
+        actions: [areaAction, ...best.actions],
+      });
+    }
+  }
+
   // Diversion: FEAT-004 plan for the worst inbound link (previewed on a quiet clone).
   const inbound = state.segments
     .filter((s) => s.toId === nodeId)
     .sort((a, b) => b.currentLoadPct - a.currentLoadPct || a.id.localeCompare(b.id));
   if (inbound.length > 0) {
-    const preview = engine.clone({ events: false, history: false });
     for (const seg of inbound.slice(0, 2)) {
       const plan = preview.createPlan(seg.id);
       // A plan whose panels all stay at 0 % is doing nothing (no alternative with a gain).
@@ -278,5 +319,6 @@ export function generateCandidates(
     actions: d.actions,
     startIso,
     durationMin,
+    areaNodeIds: [...areaNodeIds],
   }));
 }

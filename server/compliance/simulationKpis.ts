@@ -47,6 +47,7 @@ export const MIRRORED_METHODS = [
   'addSurge',
   'removeSurge',
   'createPlan',
+  'createAreaPlan',
   'applyPlan',
   'revertPlan',
   'createIncident',
@@ -96,6 +97,7 @@ export const NOT_MIRRORED_METHODS = [
   'hasLink',
   'getRoutes',
   'getPlan',
+  'getCongestedArea',
   'getPanelPlan',
   'getPanelRoute',
   'getIncidents',
@@ -107,7 +109,7 @@ export const NOT_MIRRORED_METHODS = [
 ] as const;
 
 /** Commands whose result carries an id the twin may number differently. */
-const CREATES_ID = new Set<string>(['addSurge', 'createPlan', 'createIncident', 'confirmIncidentSuggestion']);
+const CREATES_ID = new Set<string>(['addSurge', 'createPlan', 'createAreaPlan', 'createIncident', 'confirmIncidentSuggestion']);
 /** Commands whose first argument is such an id. */
 const TAKES_ID = new Set<string>(['removeSurge', 'applyPlan', 'revertPlan', 'removeIncident']);
 

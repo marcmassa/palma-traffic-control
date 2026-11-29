@@ -255,6 +255,8 @@ export type PlanAction =
       kind: 'diversion';
       planId: string;
       targetLinkId?: string;
+      /** FEAT-012: plan around this bottleneck's congested area instead (recomputed fresh when applied). */
+      areaBottleneckId?: string;
       /** `routeLinkIds`: the DFS path the redirected vehicles follow (route-following share). */
       panels?: Array<{ panelId: string; diversionPct: number; routeLinkIds?: string[] }>;
     }
@@ -271,6 +273,8 @@ export interface CandidatePlan {
   actions: PlanAction[];
   startIso: string;
   durationMin: number;
+  /** FEAT-012: congested area of the bottleneck when generated (area/outside delay, R9). */
+  areaNodeIds?: string[];
 }
 
 /** Predicted (or measured) network cost of one run over the horizon (FEAT-006 R4). */
@@ -293,6 +297,12 @@ export interface PlanEvaluation {
   improvementPct: number;
   recommended: boolean;
   rank: number;
+  /** FEAT-012 R8: a diversion's (best non-diversion − score) / best non-diversion × 100, when both were run. */
+  vsBestNonDiversionPct?: number;
+  /** FEAT-012 R9: delay inside the bottleneck's congested area (links entering its nodes, their local queues). */
+  areaDelayVehH?: number;
+  /** FEAT-012 R9: delay everywhere else; areaDelayVehH + outsideDelayVehH = metrics.delayVehH. */
+  outsideDelayVehH?: number;
 }
 
 /** Candidates for one predicted bottleneck, evaluated against doing nothing (FEAT-006). */
@@ -308,6 +318,17 @@ export interface PlanGroup {
   wallMs: number;
   /** The evaluation hit its wall-time budget; `results` are partial. */
   truncated: boolean;
+  /** FEAT-012: congested area of the bottleneck and the outcome of the area diversion generator (R1, R6). */
+  areaNodeIds?: string[];
+  areaDiversionReason?: string;
+  /** FEAT-012 R9: the baseline's delay inside and outside that area. */
+  baselineArea?: AreaSplit;
+}
+
+/** Delay of a run split by the bottleneck's congested area (FEAT-012 R9). */
+export interface AreaSplit {
+  areaDelayVehH: number;
+  outsideDelayVehH: number;
 }
 
 export type ScheduledPlanStatus = 'scheduled' | 'active' | 'expired' | 'reverted' | 'cancelled';
@@ -380,6 +401,10 @@ export interface DiversionPlan {
   createdAtSimSec?: number;
   /** Panel id → link ids of that panel's primary route through the target link. */
   panelPrimaryLinkIds?: Record<string, string[]>;
+  /** FEAT-012: bottleneck whose congested area this plan bypasses (area-aware plan). */
+  areaBottleneckId?: string;
+  /** FEAT-012: nodes of that congested area; no alternative enters them. */
+  areaNodeIds?: string[];
 }
 
 /** Day type of the simulated date (FEAT-005). */

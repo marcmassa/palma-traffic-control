@@ -1,5 +1,6 @@
 import type { DiversionPlan, DynamicMessagePanel, PanelSetting, Route } from '../../shared/types.js';
-import type { LinkState, RoadGraph } from '../network/graph.js';
+import { phaseKey, type LinkState, type RoadGraph } from '../network/graph.js';
+import { type CongestedArea, throughShare } from './area.js';
 import { kShortestRoutes, type LinkCost, shortestPath, toRoute } from './router.js';
 
 /** Diverted flow on an alternative link stays below this share of its spare capacity (R9). */
@@ -213,6 +214,302 @@ export function planForLink(g: RoadGraph, linkId: string, snap: FlowSnapshot, op
     createdAtSimSec: snap.nowSimSec,
     panelPrimaryLinkIds,
   };
+}
+
+/* ---------- FEAT-012: diversions around a congested area ---------- */
+
+/** A bypass may take at most this multiple of the primary route's free-flow time (FEAT-012 R6). */
+export const AREA_BYPASS_MAX_TIME_FACTOR = 1.5;
+/** Gateway panels are considered up to this many links upstream of the area (R5, beyond the 4 preferred). */
+export const MAX_GATEWAY_UPSTREAM_LINKS = 8;
+/** A panel the shared budget scales below this diversion (%) is dropped from the plan (design). */
+export const MIN_AREA_DIVERSION_PCT = 5;
+
+/** No route avoids the area (R6): `no-panel` = no panel upstream of it, `no-route` = no bypass within 1.5×. */
+export interface AreaBypassMissing {
+  reason: 'no-area-bypass';
+  detail: 'no-panel' | 'no-route';
+  bottleneckId: string;
+  areaNodeIds: string[];
+}
+
+/** One panel that can divert around the area, as ranked by `rankAreaPanels` (R5). */
+export interface AreaPanelCandidate {
+  panel: DynamicMessagePanel;
+  /** Links upstream of the area (1 = the panel's source feeds an area node directly). */
+  depth: number;
+  gateway: boolean;
+  /** Source → area → first node after the area: the path into the area that carries most flow. */
+  primary: Route;
+  bypass: Route;
+  /** Vehicles per minute on the panel's primary first link. */
+  linkFlow: number;
+  /** Vehicles per minute of that flow that follow the primary route to the area. */
+  routeFlow: number;
+  /** Through share of the primary across the area (R4). */
+  through: number;
+  /** Vehicles per minute the panel may divert before the shared budget: min(max diversion, through-flow). */
+  divertable: number;
+  /** Bypass links off the primary up to and including the link entering the rejoin node (R3). */
+  budgetLinks: string[];
+}
+
+/** Links upstream of the area: node id → fewest links from it to an area node (BFS on incoming links). */
+function upstreamDepths(g: RoadGraph, area: CongestedArea, maxDepth: number): Map<string, number> {
+  const depth = new Map<string, number>();
+  let frontier = [...area.nodeIds].sort();
+  for (let d = 1; d <= maxDepth && frontier.length > 0; d++) {
+    const next: string[] = [];
+    for (const id of frontier) {
+      for (const l of g.incoming.get(id) ?? []) {
+        const from = (g.links.get(l) as LinkState).fromId;
+        if (area.nodeIds.has(from) || depth.has(from)) continue;
+        depth.set(from, d);
+        next.push(from);
+      }
+    }
+    frontier = next;
+  }
+  return depth;
+}
+
+/** Share of the phase discharge at the end of `linkId` that turns onto `nextLinkId`. */
+function turnRatio(g: RoadGraph, linkId: string, nextLinkId: string): number {
+  const link = g.links.get(linkId) as LinkState;
+  const moves = g.movements.get(phaseKey(link.toId, link.toPhaseIndex)) ?? [];
+  let total = 0;
+  let onto = 0;
+  for (const m of moves) {
+    if (!(m.ratio > 0)) continue;
+    total += m.ratio;
+    if (m.toLinkId === nextLinkId) onto += m.ratio;
+  }
+  return total > 0 ? onto / total : 0;
+}
+
+/**
+ * Primary route of a panel across the area and the flow on it: of the loopless
+ * paths from the panel's source into the area (at most `maxLinks` links), the one
+ * that carries the most vehicles — flow on its first link × the turning ratios
+ * along it — then the dominant open turn at each area node until the first node
+ * outside the area (the rejoin node). Undefined when no traffic reaches the area.
+ */
+function areaPrimary(
+  g: RoadGraph,
+  source: string,
+  area: CongestedArea,
+  snap: FlowSnapshot,
+  maxLinks: number
+): { linkIds: string[]; routeFlow: number } | undefined {
+  let best: { linkIds: string[]; routeFlow: number } | undefined;
+  const path: string[] = [];
+  const onPath = new Set<string>([source]);
+  const visit = (node: string, flow: number) => {
+    for (const linkId of g.outgoing.get(node) ?? []) {
+      const link = g.links.get(linkId) as LinkState;
+      if (onPath.has(link.toId)) continue;
+      const prev = path[path.length - 1];
+      const f = prev === undefined ? Math.max(0, snap.demandPerMin(linkId)) : flow * turnRatio(g, prev, linkId);
+      if (!(f > 0)) continue;
+      path.push(linkId);
+      if (area.nodeIds.has(link.toId)) {
+        if (!best || f > best.routeFlow + 1e-12) best = { linkIds: [...path], routeFlow: f };
+      } else if (path.length < maxLinks) {
+        onPath.add(link.toId);
+        visit(link.toId, f);
+        onPath.delete(link.toId);
+      }
+      path.pop();
+    }
+  };
+  visit(source, 0);
+  if (!best) return undefined;
+  const ids = best.linkIds;
+  const visited = new Set<string>([source, ...ids.map((id) => (g.links.get(id) as LinkState).toId)]);
+  for (let guard = 0; guard <= area.nodeIds.size; guard++) {
+    const last = g.links.get(ids[ids.length - 1]) as LinkState;
+    if (!area.nodeIds.has(last.toId)) return { linkIds: ids, routeFlow: best.routeFlow };
+    const moves = g.movements.get(phaseKey(last.toId, last.toPhaseIndex)) ?? [];
+    let turn: { id: string; ratio: number } | undefined;
+    for (const m of moves) {
+      if (m.toLinkId === null || !(m.ratio > 0)) continue;
+      const to = g.links.get(m.toLinkId);
+      // Through traffic cannot cross a closed link.
+      if (!to || visited.has(to.toId) || !Number.isFinite(snap.cost(to.id))) continue;
+      if (!turn || m.ratio > turn.ratio || (m.ratio === turn.ratio && m.toLinkId < turn.id)) turn = { id: m.toLinkId, ratio: m.ratio };
+    }
+    if (!turn) {
+      // No open turn of that phase (e.g. its exit is closed): through traffic needs another open way out.
+      let cheapest = Number.POSITIVE_INFINITY;
+      for (const id of g.outgoing.get(last.toId) ?? []) {
+        const c = snap.cost(id);
+        if (visited.has((g.links.get(id) as LinkState).toId) || !(c < cheapest)) continue;
+        cheapest = c;
+        turn = { id, ratio: 0 };
+      }
+    }
+    if (!turn) return undefined;
+    ids.push(turn.id);
+    visited.add((g.links.get(turn.id) as LinkState).toId);
+  }
+  return undefined;
+}
+
+/**
+ * Panels that can divert around the area (R2, R5, R6), ranked: panels up to 4
+ * links upstream first, then gateway panels up to 8 links upstream, each group
+ * by largest divertable through-flow. Each has a bypass from its source to the
+ * primary's rejoin node that enters no area node and takes at most 1.5 × the
+ * primary's free-flow time.
+ */
+export function rankAreaPanels(
+  g: RoadGraph,
+  snap: FlowSnapshot,
+  area: CongestedArea,
+  opts: { k?: number; maxUpstreamLinks?: number; maxGatewayUpstreamLinks?: number } = {}
+): { candidates: AreaPanelCandidate[]; upstreamPanels: number } {
+  const maxUpstream = opts.maxUpstreamLinks ?? MAX_UPSTREAM_LINKS;
+  const maxGateway = Math.max(maxUpstream, opts.maxGatewayUpstreamLinks ?? MAX_GATEWAY_UPSTREAM_LINKS);
+  const depths = upstreamDepths(g, area, maxGateway);
+  const nameOf = snap.nameOf ?? ((id: string) => id);
+  const primaryCost: LinkCost = (id) => {
+    const c = snap.cost(id);
+    if (Number.isFinite(c)) return c;
+    return (g.links.get(id) as LinkState).freeFlowSec * CLOSURE_TIME_PENALTY;
+  };
+  const candidates: AreaPanelCandidate[] = [];
+  let upstreamPanels = 0;
+  for (const panel of snap.panels) {
+    const source = panel.sourceNodeId;
+    const depth = depths.get(source);
+    if (depth === undefined || area.nodeIds.has(source)) continue;
+    const gateway = g.nodes.get(source)?.kind === 'island-gateway';
+    if (depth > maxUpstream && !gateway) continue;
+    upstreamPanels++;
+    const found = areaPrimary(g, source, area, snap, maxGateway);
+    if (!found) continue;
+    const primaryIds = found.linkIds;
+    const primary = toRoute(g, primaryIds, primaryCost, { nameOf });
+    const rejoin = (g.links.get(primaryIds[primaryIds.length - 1]) as LinkState).toId;
+    const inPrimary = new Set(primaryIds);
+    const maxSec = AREA_BYPASS_MAX_TIME_FACTOR * primary.freeFlowSec;
+    const bypass = kShortestRoutes(g, source, rejoin, opts.k ?? ALTERNATIVES_PER_PANEL, snap.cost, {
+      excludeNodeIds: area.nodeIds,
+    }).find((r) => r.linkIds[0] !== primaryIds[0] && r.liveSec <= maxSec + 1e-9);
+    if (!bypass) continue;
+    // Name the bypass after its longest link off the primary route.
+    let named = bypass.linkIds[0];
+    let namedM = -1;
+    for (const id of bypass.linkIds) {
+      const m = inPrimary.has(id) ? -1 : (g.links.get(id) as LinkState).lengthMeters;
+      if (m > namedM) {
+        namedM = m;
+        named = id;
+      }
+    }
+    const linkFlow = Math.max(0, snap.demandPerMin(primaryIds[0]));
+    const routeFlow = found.routeFlow;
+    const through = throughShare(g, primaryIds, area);
+    const divertable = Math.min((panel.maxDiversionPct / 100) * linkFlow, through * routeFlow);
+    candidates.push({
+      panel,
+      depth,
+      gateway,
+      primary,
+      bypass: { ...bypass, name: nameOf(named) },
+      linkFlow,
+      routeFlow,
+      through,
+      divertable,
+      budgetLinks: bypass.linkIds.filter((id) => !inPrimary.has(id)),
+    });
+  }
+  const preferred = (c: AreaPanelCandidate) => (c.depth <= maxUpstream ? 0 : 1);
+  candidates.sort(
+    (a, b) => preferred(a) - preferred(b) || b.divertable - a.divertable || a.panel.id.localeCompare(b.panel.id)
+  );
+  return { candidates, upstreamPanels };
+}
+
+/**
+ * Diversion plan around the congested area of a bottleneck (FEAT-012 R2–R6):
+ * ranked upstream panels divert their through-traffic onto bypasses that avoid
+ * every area node, capped by the panel's maximum diversion, the through share
+ * and a shared budget of 80 % of the spare capacity of every bypass link up to
+ * the rejoin node (scaled proportionally; a panel scaled below 5 % is dropped).
+ */
+export function planAroundArea(
+  g: RoadGraph,
+  snap: FlowSnapshot,
+  area: CongestedArea,
+  opts: PlanOptions & { maxGatewayUpstreamLinks?: number } = {}
+): DiversionPlan | AreaBypassMissing {
+  const areaNodeIds = [...area.nodeIds].sort();
+  const { candidates, upstreamPanels } = rankAreaPanels(g, snap, area, opts);
+  if (candidates.length === 0) {
+    return { reason: 'no-area-bypass', detail: upstreamPanels === 0 ? 'no-panel' : 'no-route', bottleneckId: area.bottleneckId, areaNodeIds };
+  }
+
+  // Shared spare-capacity budget per bypass link up to the rejoin link (R3), scaled proportionally.
+  const demandOnLink = new Map<string, number>();
+  for (const c of candidates) for (const id of c.budgetLinks) demandOnLink.set(id, (demandOnLink.get(id) ?? 0) + c.divertable);
+  const scaleOfLink = new Map<string, number>();
+  for (const [id, total] of demandOnLink) {
+    const budget = SPARE_CAPACITY_SHARE * spareCapacity(g, snap, id);
+    scaleOfLink.set(id, total > 0 ? Math.min(1, budget / total) : 1);
+  }
+
+  const settings: PanelSetting[] = [];
+  const panelPrimaryLinkIds: Record<string, string[]> = {};
+  const alternatives: Route[] = [];
+  let savedVehSec = 0;
+  let divertedTotal = 0;
+  for (const c of candidates) {
+    let scale = 1;
+    for (const id of c.budgetLinks) scale = Math.min(scale, scaleOfLink.get(id) ?? 1);
+    const pct =
+      c.linkFlow > 0
+        ? Math.min(c.panel.maxDiversionPct, Math.max(0, Math.floor(((c.divertable * scale) / c.linkFlow) * 100 + 1e-9)))
+        : 0;
+    if (pct < MIN_AREA_DIVERSION_PCT) continue;
+    const saving = Math.max(0, c.primary.liveSec - c.bypass.liveSec);
+    const divertedVehPerMin = (pct / 100) * c.linkFlow;
+    savedVehSec += divertedVehPerMin * saving;
+    divertedTotal += divertedVehPerMin;
+    panelPrimaryLinkIds[c.panel.id] = c.primary.linkIds;
+    if (!alternatives.some((r) => r.id === c.bypass.id)) alternatives.push(c.bypass);
+    settings.push({
+      panelId: c.panel.id,
+      diversionPct: pct,
+      advertisedRouteId: c.bypass.id,
+      message: diversionMessage(c.bypass.name, saving),
+      savingSec: Math.round(saving),
+      divertedVehPerMin: Math.round(divertedVehPerMin * 100) / 100,
+    });
+  }
+
+  const main = candidates[0];
+  const intoBottleneck =
+    main.primary.linkIds.find((id) => (g.links.get(id) as LinkState).toId === area.bottleneckId) ?? main.primary.linkIds[0];
+  const reason = settings.length > 0 ? 'ok' : candidates.every((c) => c.divertable <= 0) ? 'no-through-traffic' : 'no-spare-capacity';
+  return {
+    id: opts.id ?? `area-${area.bottleneckId}-${Math.round(snap.nowSimSec)}`,
+    targetLinkId: intoBottleneck,
+    primary: main.primary,
+    alternatives: alternatives.length > 0 ? alternatives : [main.bypass],
+    settings,
+    expectedSavingSec: divertedTotal > 0 ? Math.round(savedVehSec / divertedTotal) : 0,
+    reason,
+    createdAtSimSec: snap.nowSimSec,
+    panelPrimaryLinkIds,
+    areaBottleneckId: area.bottleneckId,
+    areaNodeIds,
+  };
+}
+
+/** True when `planAroundArea` found no bypass (R6). */
+export function isAreaBypassMissing(p: DiversionPlan | AreaBypassMissing): p is AreaBypassMissing {
+  return p.reason === 'no-area-bypass' && !('settings' in p);
 }
 
 /**

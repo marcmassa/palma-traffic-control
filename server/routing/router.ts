@@ -166,6 +166,8 @@ export function routeId(linkIds: readonly string[]): string {
 export interface RouteOptions {
   /** Display name of a link (default: the link id). */
   nameOf?: (linkId: string) => string;
+  /** Nodes no returned route may enter or leave (FEAT-012 R2: a congested area). */
+  excludeNodeIds?: ReadonlySet<string>;
 }
 
 /** Builds the wire `Route` of a link sequence; its name is the longest link's name. */
@@ -194,17 +196,28 @@ export function toRoute(g: RoadGraph, linkIds: readonly string[], cost: LinkCost
 /**
  * Yen's k loopless shortest routes (R1), ordered by cost, skipping any route that
  * shares more than 80 % of its length with one already returned (R2). Links of
- * infinite cost (closed, R4) are never used.
+ * infinite cost (closed, R4) are never used, nor any node in `opts.excludeNodeIds`.
  */
 export function kShortestRoutes(
   g: RoadGraph,
   from: string,
   to: string,
   k: number,
-  cost: LinkCost,
+  baseCost: LinkCost,
   opts: RouteOptions = {}
 ): Route[] {
   if (k < 1 || from === to) return [];
+  const excluded = opts.excludeNodeIds;
+  if (excluded?.has(from) || excluded?.has(to)) return [];
+  // An excluded node is unreachable: every link into or out of it costs ∞ (FEAT-012 R2).
+  const cost: LinkCost =
+    excluded && excluded.size > 0
+      ? (id) => {
+          const link = g.links.get(id);
+          if (!link || excluded.has(link.toId) || excluded.has(link.fromId)) return Number.POSITIVE_INFINITY;
+          return baseCost(id);
+        }
+      : baseCost;
   const first = shortestPath(g, from, to, cost);
   if (!first) return [];
 
