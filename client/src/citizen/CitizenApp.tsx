@@ -24,6 +24,7 @@ import { ConsentBanner } from './consent/ConsentBanner';
 import { readConsent, saveConsent, type ConsentRecord } from './consent/store';
 import { PushNoticeDialog } from './PushNoticeDialog';
 import { Attributions, LegalLinks, SimulationDisclosure } from '../compliance/SimulationDisclosure';
+import { CITIZEN_KPI_DISCLOSURE } from '../../../shared/compliance';
 
 const ROADS_COLLAPSED = 6;
 /** Neutral dot for links whose value is withheld (FEAT-010 R12); same grey as the map. */
@@ -254,6 +255,9 @@ export function CitizenApp() {
     <footer className="cz-footer">
       <p>No manipules el móvil mientras conduces.</p>
       <SimulationDisclosure className="cz-disclosure" />
+      <p className="cz-disclosure" data-compliance="citizen-kpi-source">
+        {CITIZEN_KPI_DISCLOSURE}
+      </p>
       {state && <Attributions ids={state.attributions ?? []} className="cz-attributions" />}
       <LegalLinks onConsentSettings={() => setConsentOpen(true)} />
     </footer>
@@ -322,7 +326,7 @@ export function CitizenApp() {
         <p className="cz-status-label">{status.label}</p>
         <p className="cz-status-summary">{status.summary}</p>
         <p className="cz-status-source">
-          {state.googleLiveSegments > 0 && state.googleTrafficSyncedAt
+          {state.kpiSource !== 'simulation' && state.googleLiveSegments > 0 && state.googleTrafficSyncedAt
             ? `Con tráfico real de Google · actualizado ${state.googleTrafficSyncedAt}`
             : 'Estimación del modelo de tráfico de la red'}
         </p>

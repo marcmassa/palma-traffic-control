@@ -161,41 +161,70 @@ export interface EvaluationResult {
   truncated: boolean;
 }
 
+/** Evaluation of several candidate groups (one per predicted bottleneck) that share one baseline. */
+export interface GroupsEvaluationResult {
+  baseline: RunMetrics;
+  /** One result per input group, same order; each carries the shared baseline. */
+  groups: EvaluationResult[];
+  wallMs: number;
+  /** The budget ran out before every candidate of every group was run. */
+  truncated: boolean;
+}
+
 /**
- * Core of an evaluation: yields between chunks of simulation; `elapsed()` is the
- * compute time spent so far (wall time when run synchronously).
+ * Core of an evaluation: one snapshot, one baseline run shared by every group
+ * (all groups start from the same state and seed, so the do-nothing run is the
+ * same for each), then the candidates round-robin across groups — first
+ * candidate of every group, then the second… — so a budget cut leaves every
+ * group with its leading (kind-interleaved) candidates. Yields between chunks
+ * of simulation; `elapsed()` is the compute time spent so far.
  */
 function* evaluationSteps(
   engine: PalmaTrafficEngine,
-  plans: readonly CandidatePlan[],
+  groups: ReadonlyArray<readonly CandidatePlan[]>,
   horizonMin: number,
   opts: EvaluateOptions,
   elapsed: () => number,
   chunkSec: number
-): Generator<void, EvaluationResult> {
+): Generator<void, GroupsEvaluationResult> {
   const budget = opts.budgetMs ?? EVALUATION_BUDGET_MS;
   const horizonSec = Math.round(horizonMin * 60);
   const snapshot = snapshotOf(engine);
   const baseline = yield* runSteps(snapshot, [], horizonSec, chunkSec);
-  const runs: Array<{ planId: string; metrics: RunMetrics }> = [];
+  const runs: Array<Array<{ planId: string; metrics: RunMetrics }>> = groups.map(() => []);
   let truncated = false;
   let lastRunMs = elapsed();
-  for (const plan of plans) {
-    const start = elapsed();
-    // Stop before a run that would not fit in what is left of the budget.
-    if (start + lastRunMs > budget) {
-      truncated = true;
-      break;
+  const longest = Math.max(0, ...groups.map((g) => g.length));
+  outer: for (let i = 0; i < longest; i++) {
+    for (let g = 0; g < groups.length; g++) {
+      const plan = groups[g][i];
+      if (!plan) continue;
+      const start = elapsed();
+      // Stop before a run that would not fit in what is left of the budget.
+      if (start + lastRunMs > budget) {
+        truncated = true;
+        break outer;
+      }
+      runs[g].push({ planId: plan.id, metrics: yield* runSteps(snapshot, plan.actions, horizonSec, chunkSec) });
+      lastRunMs = elapsed() - start;
     }
-    runs.push({ planId: plan.id, metrics: yield* runSteps(snapshot, plan.actions, horizonSec, chunkSec) });
-    lastRunMs = elapsed() - start;
   }
+  const wallMs = Math.round(elapsed());
   return {
     baseline,
-    results: rankResults(baseline, runs, opts.minImprovement),
-    wallMs: Math.round(elapsed()),
+    groups: groups.map((plans, g) => ({
+      baseline,
+      results: rankResults(baseline, runs[g], opts.minImprovement),
+      wallMs,
+      truncated: runs[g].length < plans.length,
+    })),
+    wallMs,
     truncated,
   };
+}
+
+function single(r: GroupsEvaluationResult): EvaluationResult {
+  return r.groups[0];
 }
 
 /**
@@ -209,9 +238,23 @@ export function evaluate(
   horizonMin = EVALUATION_HORIZON_MIN,
   opts: EvaluateOptions = {}
 ): EvaluationResult {
+  return single(evaluateGroups(engine, [plans], horizonMin, opts));
+}
+
+/**
+ * Evaluates several candidate groups from one snapshot of `engine` with one
+ * shared baseline, within one wall-time budget (R13); candidates run
+ * round-robin across groups, so a cut keeps partial results for every group.
+ */
+export function evaluateGroups(
+  engine: PalmaTrafficEngine,
+  groups: ReadonlyArray<readonly CandidatePlan[]>,
+  horizonMin = EVALUATION_HORIZON_MIN,
+  opts: EvaluateOptions = {}
+): GroupsEvaluationResult {
   const now = opts.now ?? (() => performance.now());
   const t0 = now();
-  return drain(evaluationSteps(engine, plans, horizonMin, opts, () => now() - t0, Number.POSITIVE_INFINITY));
+  return drain(evaluationSteps(engine, groups, horizonMin, opts, () => now() - t0, Number.POSITIVE_INFINITY));
 }
 
 /**
@@ -225,11 +268,21 @@ export async function evaluateAsync(
   horizonMin = EVALUATION_HORIZON_MIN,
   opts: EvaluateOptions = {}
 ): Promise<EvaluationResult> {
+  return single(await evaluateGroupsAsync(engine, [plans], horizonMin, opts));
+}
+
+/** Asynchronous `evaluateGroups` (server): yields every `yieldEverySec` simulated seconds; same results. */
+export async function evaluateGroupsAsync(
+  engine: PalmaTrafficEngine,
+  groups: ReadonlyArray<readonly CandidatePlan[]>,
+  horizonMin = EVALUATION_HORIZON_MIN,
+  opts: EvaluateOptions = {}
+): Promise<GroupsEvaluationResult> {
   const now = opts.now ?? (() => performance.now());
   let spent = 0;
   let sliceStart = now();
   const elapsed = () => spent + (now() - sliceStart);
-  const gen = evaluationSteps(engine, plans, horizonMin, opts, elapsed, opts.yieldEverySec ?? YIELD_EVERY_SEC);
+  const gen = evaluationSteps(engine, groups, horizonMin, opts, elapsed, opts.yieldEverySec ?? YIELD_EVERY_SEC);
   for (;;) {
     const next = gen.next();
     if (next.done) return next.value;

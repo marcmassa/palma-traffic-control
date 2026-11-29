@@ -17,6 +17,11 @@ export const GRIDLOCK_RECOVERY_SEC = 15 * 60;
 
 /** FEAT-011: growth window in per-minute samples (R1, R2): 30 one-minute intervals. */
 export const GROWTH_WINDOW_MIN = 30;
+/**
+ * FEAT-011 R1, R2 (amendment 2026-11-29 (b)): "keeps growing" needs a least-squares slope over the
+ * window above this, in vehicles per minute, so a queue that filled and stays flat is not growth.
+ */
+export const GROWTH_MIN_SLOPE_VEH_PER_MIN = 0.5;
 /** FEAT-011 R1: an entry queue counts only while it holds more than this much of its origin's demand. */
 export const ENTRY_FLOOR_SEC = 5 * 60;
 /** FEAT-011 R2: a stop-line queue counts only while it holds more than this share of its approach storage. */
@@ -226,12 +231,16 @@ export class GridlockDetector {
 /**
  * Per-minute samples of one queue over the growth window (design: `GrowthWindow`).
  * "Keeps growing" = a full window of `intervals + 1` samples (30 one-minute
- * intervals), a positive least-squares slope and last sample ≥ first sample.
+ * intervals), a least-squares slope above `minSlope` units per sample (R1, R2: 0.5 veh/min) and
+ * last sample ≥ first sample.
  */
 export class GrowthWindow {
   private samples: number[] = [];
 
-  constructor(private readonly intervals = GROWTH_WINDOW_MIN) {}
+  constructor(
+    private readonly intervals = GROWTH_WINDOW_MIN,
+    private readonly minSlope = GROWTH_MIN_SLOPE_VEH_PER_MIN
+  ) {}
 
   push(minuteSample: number): void {
     this.samples.push(minuteSample);
@@ -265,7 +274,7 @@ export class GrowthWindow {
 
   growing(): boolean {
     const n = this.samples.length;
-    return n === this.intervals + 1 && this.samples[n - 1] >= this.samples[0] && this.slope() > 0;
+    return n === this.intervals + 1 && this.samples[n - 1] >= this.samples[0] && this.slope() > this.minSlope;
   }
 }
 
@@ -280,7 +289,7 @@ export interface GrowthSample {
 /**
  * R1 (kind `unbounded-entry`, origin entry queues) and R2 (kind `unbounded`,
  * stop-line queues of phases, entry backlog excluded): fails when a queue stays above its floor for a whole growth
- * window and keeps growing. Dropping to the floor or below restarts the window.
+ * window and keeps growing (slope > 0.5 veh/min, last ≥ first). Dropping to the floor or below restarts the window.
  */
 export class QueueGrowthDetector {
   private windows = new Map<string, GrowthWindow>();

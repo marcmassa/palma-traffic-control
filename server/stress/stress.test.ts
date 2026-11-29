@@ -16,8 +16,9 @@ import {
   UnboundedGrowthDetector,
 } from './detectors.js';
 import { buildReport, reportMarkdown } from './report.js';
-import { allRuns, DEMAND_FACTORS, INCIDENT_SETS, runLabel, runStress, STRESS_MODES } from './runner.js';
-import { SMOKE_DURATION_SEC, smokeRuns } from './smoke.js';
+import { allRuns, DEMAND_FACTORS, INCIDENT_SETS, runLabel, runStress, SMOKE_DEMAND_FACTORS, STRESS_MODES } from './runner.js';
+import { entryBacklogOnlyScenario } from './scenarios.js';
+import { SMOKE_DURATION_SEC, smokeGateProblems, smokeRuns } from './smoke.js';
 
 // ── T10: detectors fire on crafted failing traces, stay silent on healthy ones ──
 
@@ -132,40 +133,32 @@ test('R1: the full matrix is every demand × incident set × control mode', () =
 
 // ── T9: smoke subset ──
 
-// FEAT-011 R10: 45 min of stress, evaluated to the end (R9). The growth detectors
-// (FEAT-011 R1 entry backlog, R2 stop line) are reported, not gated: on the
-// reference network every smoke run is over capacity and fails them legitimately
-// (`progress/impl_stress-detectors-v2.md`, amendment 2026-11-29). Every other
-// invariant gates CI.
-const isGrowth = (f: { kind: string; detail: string }) =>
-  f.kind === 'unbounded-entry' || (f.kind === 'unbounded' && f.detail.startsWith('stop-line queue'));
-
-test('R1, R2–R5: smoke subset (6 runs × 45 min + recovery) passes every non-growth invariant; growth failures reported', (t) => {
+// FEAT-011 R10 + amendment 2026-11-29 (b): 45 min of stress at 1× / 1.2×, evaluated to the end
+// (R9). Every detector gates CI, growth (FEAT-011 R1 entry, R2 stop line) included.
+test('R1, R2–R5, FEAT-011 R1/R2/R10: smoke subset (6 runs × 45 min + recovery at 1×/1.2×) passes every detector', () => {
   const runs = smokeRuns();
   assert.equal(runs.length, 6);
-  for (const set of [DEMAND_FACTORS, INCIDENT_SETS, STRESS_MODES] as const) {
-    for (const value of set) {
-      assert.ok(
-        runs.some((r) => r.demand === value || r.incidents === value || r.mode === value),
-        `smoke covers ${value}`
-      );
-    }
-  }
+  for (const demand of SMOKE_DEMAND_FACTORS) assert.ok(runs.some((r) => r.demand === demand), `smoke covers ${demand}×`);
+  for (const mode of STRESS_MODES) assert.ok(runs.some((r) => r.mode === mode), `smoke covers ${mode}`);
   for (const run of runs) {
     const verdict = runStress(run, { durationSec: SMOKE_DURATION_SEC });
-    const failures = verdict.failures ?? [];
-    const gated = failures.filter((f) => !isGrowth(f));
-    assert.deepEqual(gated, [], `${runLabel(run)}: ${gated.map((f) => `${f.kind} ${f.detail}`).join('; ')}`);
-    assert.notEqual(verdict.failure?.kind, 'error', verdict.failure?.detail);
-    const growth = failures.filter(isGrowth);
-    t.diagnostic(
-      `${runLabel(run)}: ${growth.length} growth failure(s)` +
-        (growth.length > 0 ? ` — first ${growth[0].kind} ${growth[0].id} at ${growth[0].at} s` : '')
-    );
+    assert.deepEqual(smokeGateProblems(verdict), [], runLabel(run));
+    assert.equal(verdict.ok, true);
     assert.equal(verdict.simulatedSec, SMOKE_DURATION_SEC + 900, 'evaluated to the end');
     assert.ok(verdict.throughputVehH > 0);
-    if (run.incidents !== 'none') assert.ok(verdict.closedLinks.length >= 2, 'incidents close links');
   }
+});
+
+test('FEAT-011 R10: the smoke gate fails a smoke run with injected entry growth', () => {
+  const [run] = smokeRuns();
+  const injected = entryBacklogOnlyScenario();
+  // Only the metering of the busiest gateway origin (no night preset): the smoke run itself, plus growth.
+  const verdict = runStress(run, { durationSec: SMOKE_DURATION_SEC, hooks: { setup: injected.options.hooks?.setup } });
+  const problems = smokeGateProblems(verdict);
+  assert.ok(problems.some((p) => p.startsWith(`unbounded-entry ${injected.target} at `)), problems.join('; '));
+  assert.equal(verdict.ok, false);
+  const healthyVerdict = runStress(run, { durationSec: SMOKE_DURATION_SEC });
+  assert.deepEqual(smokeGateProblems(healthyVerdict), [], 'the same run without the injection passes');
 });
 
 test('R6: an exception inside a run becomes a failed verdict, the harness continues', () => {

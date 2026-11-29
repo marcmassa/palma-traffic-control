@@ -62,11 +62,11 @@ Operator name: from body `operator` or the `x-operator` header, default "operado
 - Delay = Σ (stop-line queued vehicles + moving × (1 − freeFlow/actual travel)) × dt. The
   moving term only counts when a live delay factor is set (simulated links run at free
   flow). Average wait = stop-line queue veh·s / vehicles discharged.
-- Planner evaluates 1 predicted bottleneck per forecast (configurable `maxBottlenecks`):
-  the most severe one without a plan in force, then the one evaluated longest ago. On the
-  server it runs `evaluateAsync`, which yields every 300 simulated seconds so ticks and WS
-  broadcasts keep flowing; the budget counts compute time. A synchronous ~2 s evaluation
-  starved the WS in api.test.ts R11.
+- Planner evaluates up to 3 predicted bottlenecks per forecast (`MAX_BOTTLENECKS_PER_FORECAST`,
+  see Post-review fixes 2026-11-29): the ones evaluated longest ago first, then the most severe,
+  skipping those with a plan in force. On the server it runs `evaluateGroupsAsync`, which
+  yields every 300 simulated seconds so ticks and WS broadcasts keep flowing; the budget counts
+  compute time. A synchronous ~2 s evaluation starved the WS in api.test.ts R11.
 - Manual changes: per setting in the engine (R9/R12). The existing global hold after any
   operator command (`noteManualChange`) is kept as it was.
 - Autopilot: without a source it evaluates by itself, on predicted bottlenecks or, with
@@ -84,3 +84,25 @@ Operator name: from body `operator` or the `x-operator` header, default "operado
 ## Post-review fixes (2026-11-28, review_feat005-008)
 
 - D6-1 (R12): operator approve/schedule runs inside `engine.asPlanner`, so no manual mark was recorded and the autopilot could override the plan at once. `PlanApplier` now records when an operator-sourced plan applies each setting (`operatorAppliedAt`), and `isOperatorHeld(key, nowSec, withinSec)` returns true while an active operator plan owns the key or one applied it less than 15 min ago. `Autopilot.decide` skips plans that touch such keys. No manual marks are written, so R9 expiry-restore still works. Test: `server/planner/autopilotPolicy.test.ts` "T20/R12 (D6-1)" (approved and scheduled plans; it failed before the fix with the panel at 60 %).
+
+- **Up to 3 bottlenecks per forecast (decision 2026-11-29 (b), H6-1 / R1).** Before, the planner
+  evaluated 1 bottleneck per forecast and rotated through them.
+  **Change:** `ActionPlanner` defaults to `MAX_BOTTLENECKS_PER_FORECAST = 3`. It generates every
+  group from the same engine state, then `evaluateGroups` / `evaluateGroupsAsync` (evaluator.ts)
+  take one snapshot and run one baseline that every group shares (same state and seed, so the
+  do-nothing run is identical). Candidates run round-robin across groups (the 1st of each, then
+  the 2nd, and so on) under one R13 budget of 3 s. The truncation guard is unchanged: it stops
+  before a run that would not fit, and each group whose candidates were not all run is marked
+  `truncated`. `evaluate` / `evaluateAsync` are single-group wrappers, so their results are
+  unchanged. The autopilot already consumes several groups, so its behaviour is otherwise
+  unchanged.
+  **Tests:** `server/planner/multiBottleneck.test.ts`: "R1/R13: a forecast with 4 bottlenecks
+  yields evaluated candidate groups for 3 of them within the 3 s budget" (reference network,
+  best of 3, shared baseline; full suite: 2.9 s, 3/3/3 results); "R1/R14: shared-baseline group
+  evaluation gives each group the same scores as evaluating it alone"; "R13: a budget cut keeps
+  partial, round-robin results for every group and marks them truncated". T21 still passes
+  (2.7 s in the full suite).
+  **Measured (seed 1, morning peak, 08:20, real forecast, budget unlimited):** bottlenecks are
+  PM-Espanya and PM-Reina. Only adaptive mode is recommended (+17.5 %). No diversion candidate
+  is generated (no FEAT-004 panel > 0 %, no road-vector redirection promoted), so none passes
+  5 %, with or without a closure. See impl_dynamic-rerouting.md for the forced FEAT-004 runs.

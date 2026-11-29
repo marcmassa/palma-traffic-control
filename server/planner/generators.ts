@@ -224,7 +224,11 @@ export function generateCandidates(
   const redirections = promoteRedirections(buildRoadVectors(state.segments), nodeId, state.panels, 3, node.saturationPct);
   if (redirections.length > 0) {
     const codes = redirections.map((r) => state.panels.find((p) => p.id === r.panelId)?.code ?? r.panelId);
-    const panels = redirections.map((r) => ({ panelId: r.panelId, diversionPct: r.diversionPct }));
+    const panels = redirections.map((r) => ({
+      panelId: r.panelId,
+      diversionPct: r.diversionPct,
+      routeLinkIds: [...r.path.segmentIds],
+    }));
     const action: PlanAction = { kind: 'diversion', planId: `rv:${nodeId}`, panels };
     byKind.diversion.push({
       variant: 'redirect',

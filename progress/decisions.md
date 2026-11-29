@@ -27,3 +27,12 @@ Append-only log of architectural decisions.
   matrix evaluates every detector to the end of each run. Spec text amended and re-approved.
 - **FEAT-009:** not approved for now.
 - **Pull request:** open one from `feat/live-traffic-deploy-roadmap` into `main` (not merged by Claude).
+
+## 2026-11-29 (b) — Decisions (MarcMassa)
+
+- **Stress growth rule:** "keeps growing" needs slope > 0.5 veh/min; CI smoke at 1× and 1.2× demand
+  gates growth again (FEAT-011 design amended and re-approved).
+- **Citizen KPIs:** computed from the simulation only, without Google live factors (FEAT-010 R12).
+- **FEAT-004/006:** implement route-following share along the whole advertised route and evaluate up
+  to 3 predicted bottlenecks per forecast within the 3 s budget.
+- **Legal data:** keep placeholders (demo, no real data controller yet).

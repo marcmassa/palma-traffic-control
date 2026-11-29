@@ -39,6 +39,7 @@ import { AuditLog, type Actor } from './compliance/audit.js';
 import { buildAuthConfig, controlAuthGuard, type DeniedInfo } from './compliance/auth.js';
 import { commandAudit } from './compliance/commands.js';
 import { securityHeadersMiddleware } from './compliance/headers.js';
+import { trackSimulationOnlyKpis } from './compliance/simulationKpis.js';
 import { GOOGLE_CONTENT_MAX_AGE_MS, toNonGoogleSegment } from '../shared/compliance.js';
 import { registerRoutingRoutes } from './routing/http.js';
 import {
@@ -208,6 +209,8 @@ export interface ProxfficServer {
  */
 export function createServer(opts: CreateServerOptions): ProxfficServer {
   const { engine, autopilot } = opts;
+  // FEAT-010 R12 (decision 2026-11-29 b): citizen KPIs come from a twin without live link factors.
+  const citizenKpis = trackSimulationOnlyKpis(engine);
   // FEAT-006: one planner and applier, shared with the autopilot.
   const planner = opts.planner ?? new ActionPlanner({ engine });
   autopilot?.attach({ applier: planner.applier, source: () => planner.getGroups() });
@@ -375,7 +378,7 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
   });
 
   app.get('/api/citizen/state', (_req, res) => {
-    const { advisories, googleLiveSegments, googleTrafficSyncedAt, kpis, segments, providers, weather } = engine.getState();
+    const { advisories, googleLiveSegments, googleTrafficSyncedAt, segments, providers, weather } = engine.getState();
     const schematic = engine.getSchematicPaths();
     // FEAT-010 R12: the citizen map is not a Google map: schematic geometry, Google-fed links flagged.
     const corridors = segments.map((seg) => toNonGoogleSegment(seg, schematic.get(seg.id)));
@@ -388,11 +391,9 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
       advisories,
       googleLiveSegments,
       googleTrafficSyncedAt,
-      kpis: {
-        activeBottlenecks: kpis.activeBottlenecks,
-        avgWaitSeconds: kpis.avgWaitSeconds,
-        networkSaturationPct: kpis.networkSaturationPct,
-      },
+      // R12 (decision 2026-11-29 b): network figures from the simulation only, never the fused ones.
+      kpis: citizenKpis.kpis(),
+      kpiSource: 'simulation',
       // R12 (D10-2): Google-derived load and travel time never leave the server for restricted links.
       segments: corridors.map(({ id, name, scope, path, currentLoadPct, travelTimeSec, googleRestricted }) =>
         googleRestricted

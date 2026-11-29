@@ -24,7 +24,7 @@ export class PlanError extends Error {
 type SettingValue =
   | { kind: 'mode'; mode: SimulationState['mode']; corridor: SimulationState['greenWaveCorridor'] }
   | { kind: 'signal'; greens: Record<string, number>; offset: number }
-  | { kind: 'panel'; diversionPct: number; autoBalance: boolean }
+  | { kind: 'panel'; diversionPct: number; autoBalance: boolean; routeLinkIds?: string[] }
   | { kind: 'metering'; maxVehPerMin: number | null };
 
 interface SettingRecord {
@@ -101,7 +101,13 @@ function readSetting(engine: PalmaTrafficEngine, state: SimulationState, key: st
   }
   if (kind === 'panel') {
     const panel = state.panels.find((p) => p.id === id);
-    return { kind: 'panel', diversionPct: panel?.diversionPct ?? 0, autoBalance: panel?.autoBalance ?? false };
+    const routeLinkIds = engine.getPanelRoute(id);
+    return {
+      kind: 'panel',
+      diversionPct: panel?.diversionPct ?? 0,
+      autoBalance: panel?.autoBalance ?? false,
+      ...(routeLinkIds ? { routeLinkIds } : {}),
+    };
   }
   return { kind: 'metering', maxVehPerMin: engine.getMetering()[id] ?? null };
 }
@@ -110,7 +116,9 @@ function writeSetting(engine: PalmaTrafficEngine, key: string, value: SettingVal
   const id = key.slice(key.indexOf(':') + 1);
   if (value.kind === 'mode') engine.setMode(value.mode, value.corridor);
   else if (value.kind === 'signal') engine.updateIntersectionTiming(id, { phaseDurations: value.greens, cycleOffsetSeconds: value.offset });
-  else if (value.kind === 'panel') engine.updatePanel(id, { diversionPct: value.diversionPct, autoBalance: value.autoBalance });
+  else if (value.kind === 'panel') {
+    engine.updatePanel(id, { diversionPct: value.diversionPct, autoBalance: value.autoBalance, routeLinkIds: value.routeLinkIds });
+  }
   else engine.setMetering(id, value.maxVehPerMin ?? undefined);
 }
 
@@ -137,7 +145,9 @@ export function applyAction(engine: PalmaTrafficEngine, action: PlanAction): str
       return undefined;
     case 'diversion': {
       if (action.panels) {
-        for (const p of action.panels) engine.updatePanel(p.panelId, { diversionPct: p.diversionPct, autoBalance: false });
+        for (const p of action.panels) {
+          engine.updatePanel(p.panelId, { diversionPct: p.diversionPct, autoBalance: false, routeLinkIds: p.routeLinkIds });
+        }
         return undefined;
       }
       if (!action.targetLinkId || !engine.hasLink(action.targetLinkId)) return undefined;

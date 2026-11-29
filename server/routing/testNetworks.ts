@@ -205,3 +205,41 @@ export function twoPanelSeed(autoBalance: boolean): SeedInput {
     overrides: { exitShare: { 's1:0': 0.05, 's2:0': 0.05, 'x:0': 0.05, 'b:0': 0.05 } },
   };
 }
+
+/**
+ * Engine network for the route-following share: panel PMV-S at S feeds the
+ * target `x-t` (S → X → T); the advertised alternative has three links
+ * S → A → C → T, and A and C also branch off the route (A → D, C → E), so
+ * default turning ratios send only part of the diverted traffic along it.
+ */
+export function routeFollowSeed(): SeedInput {
+  const p = {
+    s: { lat: 39.57, lng: 2.6 },
+    x: { lat: 39.57, lng: 2.61 },
+    t: { lat: 39.57, lng: 2.62 },
+    a: { lat: 39.575, lng: 2.605 },
+    c: { lat: 39.575, lng: 2.615 },
+    d: { lat: 39.58, lng: 2.605 },
+    e: { lat: 39.58, lng: 2.615 },
+  };
+  const intersections = [
+    testNode('s', { ...p.s, inflowPerMin: 40, outflowPerMin: 80 }),
+    testNode('x', { ...p.x, outflowPerMin: 80 }),
+    testNode('a', { ...p.a, outflowPerMin: 200 }),
+    testNode('c', { ...p.c, outflowPerMin: 200 }),
+    testNode('t', { ...p.t, outflowPerMin: 200 }),
+    testNode('d', { ...p.d, outflowPerMin: 200 }),
+    testNode('e', { ...p.e, outflowPerMin: 200 }),
+  ];
+  const segments = [
+    segment('s-x', 's', 'x', p.s, p.x, 40),
+    segment('x-t', 'x', 't', p.x, p.t, 30),
+    segment('s-a', 's', 'a', p.s, p.a, 200),
+    segment('a-c', 'a', 'c', p.a, p.c, 200),
+    segment('c-t', 'c', 't', p.c, p.t, 200),
+    segment('a-d', 'a', 'd', p.a, p.d, 200),
+    segment('c-e', 'c', 'e', p.c, p.e, 200),
+  ];
+  const panels = [testPanel('pmv-s', 's', 's-x', 's-a', false)];
+  return { intersections, segments, panels, overrides: { exitShare: { 's:0': 0.05, 'a:0': 0.05, 'c:0': 0.05 } } };
+}

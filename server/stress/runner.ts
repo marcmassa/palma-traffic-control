@@ -32,7 +32,12 @@ export const INCIDENT_SETS = ['none', 'two-closures', 'gateway-closed'] as const
 const MODE_TABLE: Record<ControlMode, true> = { manual: true, adaptive: true, actuated: true, 'green-wave': true };
 export const STRESS_MODES = Object.keys(MODE_TABLE) as ControlMode[];
 
-export type DemandFactor = (typeof DEMAND_FACTORS)[number];
+/**
+ * FEAT-011 amendment 2026-11-29 (b): demand factors of the CI smoke subset, where the network
+ * should cope, so growth failures gate CI again (R10).
+ */
+export const SMOKE_DEMAND_FACTORS = [1, 1.2] as const;
+export type DemandFactor = (typeof DEMAND_FACTORS)[number] | (typeof SMOKE_DEMAND_FACTORS)[number];
 export type IncidentSet = (typeof INCIDENT_SETS)[number];
 
 export interface StressRun {

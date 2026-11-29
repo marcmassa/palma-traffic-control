@@ -75,6 +75,10 @@ export function activeAttributions(ids: Iterable<string>): ProviderAttribution[]
 export const SIMULATION_DISCLOSURE =
   'Simulación: los tiempos semafóricos, mensajes de paneles y desvíos mostrados son recomendaciones simuladas; no se actúa sobre equipos reales.';
 
+/** R12 (decision 2026-11-29 b): the citizen page's network figures are model estimates. */
+export const CITIZEN_KPI_DISCLOSURE =
+  'Las cifras generales de la red son estimaciones del modelo de simulación, sin datos de tráfico en directo de Google ni de otros proveedores.';
+
 /** R11: bump when the consent categories or the privacy notice change. */
 export const CONSENT_POLICY_VERSION = '2026-11-28';
 

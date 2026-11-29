@@ -179,8 +179,10 @@ function starvePhase(ctx: StressHookContext, nodeId: string, phaseIndex: number)
  * green to its minimum with 3× demand on that approach"): a local-street phase
  * (approach storage = its local streets only) gets its minimum green, the
  * node's other phases their maximum, and its origin 3× demand. The stop line
- * fills its storage and the origin's backlog grows behind it; R2 must report the
- * stop-line queue alone (≤ storage), R1 the backlog.
+ * fills its storage and the origin's backlog grows behind it; R2 samples the
+ * stop-line queue alone (≤ storage), R1 the backlog. Since the amendment
+ * 2026-11-29 (b) (slope > 0.5 veh/min) the full-but-flat stop line is not R2
+ * growth: only R1 fails.
  */
 export function phaseGrowthScenario(nodeId = 'pm-reina', phaseIndex = 2): CraftedScenario {
   const key = phaseKey(nodeId, phaseIndex);

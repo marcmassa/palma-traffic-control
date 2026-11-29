@@ -25,6 +25,7 @@ import {
   INCIDENT_SETS,
   runLabel,
   runStress,
+  SMOKE_DEMAND_FACTORS,
   STRESS_MODES,
   type StressOptions,
   type StressRun,
@@ -44,7 +45,7 @@ interface CliOptions {
 function parseRun(spec: string): StressRun {
   const [demandText, incidents, mode] = spec.split(':');
   const demand = Number(demandText);
-  if (!(DEMAND_FACTORS as readonly number[]).includes(demand)) throw new Error(`bad demand factor in "${spec}"`);
+  if (![...DEMAND_FACTORS, ...SMOKE_DEMAND_FACTORS].includes(demand as never)) throw new Error(`bad demand factor in "${spec}"`);
   if (!(INCIDENT_SETS as readonly string[]).includes(incidents)) throw new Error(`bad incident set in "${spec}"`);
   if (!(STRESS_MODES as readonly string[]).includes(mode)) throw new Error(`bad control mode in "${spec}"`);
   return { demand: demand as StressRun['demand'], incidents: incidents as StressRun['incidents'], mode: mode as ControlMode };

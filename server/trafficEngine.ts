@@ -28,10 +28,12 @@ import type { LinkLiveFactor, ProviderStatus, SuggestedIncident, WeatherState } 
 import type { ProviderIncident, WeatherReading } from './providers/types.js';
 import { rainCapacityFactor } from './providers/weather.js';
 import { createSuggestionStore, type SuggestionStore, syncSuggestions, takeSuggestion } from './fusion/suggestions.js';
-import { panelMovementOverrides } from './network/diversion.js';
+import { panelMovementOverrides, type RouteFollow, routeFollowingOverrides, routeTrackedLinks } from './network/diversion.js';
 import {
   CONSERVATION_TOLERANCE,
   countNetwork,
+  type FlowMovement,
+  type FlowStepResult,
   linkLoadPct,
   linkVehicles,
   phaseQueue,
@@ -208,6 +210,13 @@ export class PalmaTrafficEngine {
   private quiet = false;
   /** Route guidance, incidents and diversion plans (FEAT-004); plain data for clone(). */
   private routingState: routing.RoutingState = routing.createRoutingState();
+  /**
+   * Panel id → route its diverted vehicles follow (FEAT-006 road-vector redirections,
+   * set with `updatePanel`); `[0]` is the panel's alternative link. Plain data.
+   */
+  private panelRoutes: Record<string, string[]> = {};
+  /** Route link id → panel-diverted vehicles on it (route-following share). Plain data. */
+  private routeDiverted: Record<string, number> = {};
   /** Live data fusion (FEAT-008): provider health, incident suggestions, weather. Plain data. */
   private providerStatus: ProviderStatus[] = [];
   private suggestions: SuggestionStore = createSuggestionStore();
@@ -490,15 +499,51 @@ export class PalmaTrafficEngine {
     return clearanceLeftSec(node);
   }
 
+  /** Routes diverted vehicles follow: FEAT-004 plan routes, else road-vector panel routes. */
+  private routeFollows(panels: readonly DynamicMessagePanel[]): RouteFollow[] {
+    const follows = routing.routeFollows(this.routingState, this.graph, panels);
+    for (const panel of panels) {
+      const route = this.panelRoutes[panel.id];
+      if (!route || routing.controlsPanel(this.routingState, panel.id)) continue;
+      if (!(Math.min(panel.diversionPct, panel.maxDiversionPct) > 0) || route[0] !== panel.alternativeSegmentId) continue;
+      const primary = this.graph.links.get(panel.primarySegmentId);
+      if (!primary || primary.fromId !== panel.sourceNodeId) continue;
+      follows.push({ panelId: panel.id, linkIds: route });
+    }
+    return follows;
+  }
+
+  /**
+   * Updates the panel-diverted vehicles on each followed route link after a step:
+   * those that left go pro rata with the link's outflow, those that entered are added.
+   * Links no longer on a followed route are dropped, so a revert leaves nothing behind.
+   */
+  private trackRouteDiverted(follows: readonly RouteFollow[], result: FlowStepResult): void {
+    const tracked = routeTrackedLinks(follows);
+    const next: Record<string, number> = {};
+    for (const id of tracked) {
+      const link = this.graph.links.get(id);
+      if (!link) continue;
+      const vehicles = linkVehicles(link);
+      const out = result.linkOutflow.get(id) ?? 0;
+      const vehStart = vehicles + out - (result.linkInflow.get(id) ?? 0);
+      const stayed = vehStart > 0 ? Math.max(0, 1 - out / vehStart) : 0;
+      const diverted = (this.routeDiverted[id] ?? 0) * stayed + (result.divertedInflow.get(id) ?? 0);
+      if (diverted > 1e-9) next[id] = Math.min(vehicles, diverted);
+    }
+    this.routeDiverted = next;
+  }
+
   /** One flow step: demand, travel, discharge with spillback, metrics window (R4–R10, R13). */
   private advanceFlow(dt: number): void {
     const profile = SCENARIO_PROFILES[this.scenario];
     const greenWavePlan =
       this.mode === 'green-wave' ? GREEN_WAVE_PRESETS[this.greenWaveCorridor].plan : undefined;
-    const overrides = panelMovementOverrides(
-      this.graph,
-      routing.effectivePanels(this.routingState, this.panels)
-    );
+    const panels = routing.effectivePanels(this.routingState, this.panels);
+    const overrides = panelMovementOverrides(this.graph, panels);
+    const follows = this.routeFollows(panels);
+    // Route-following share: computed at the first discharge, from the queues after arrivals.
+    let followed: Map<string, FlowMovement[]> | undefined;
     const before = countNetwork(this.graph).inNetwork;
     const nowSec = this.tick + dt;
     // Incidents cap what may enter their links this step (FEAT-004 R5).
@@ -519,7 +564,9 @@ export class PalmaTrafficEngine {
         },
         movementsFor: (key) => {
           incidentLimiter.beforeDischarge(key.slice(0, key.lastIndexOf(':')));
-          return overrides.get(key);
+          if (follows.length === 0) return overrides.get(key);
+          followed ??= routeFollowingOverrides(this.graph, overrides, follows, (id) => this.routeDiverted[id] ?? 0);
+          return followed.get(key) ?? overrides.get(key);
         },
         releaseCapPerMin: (origin) => this.metering[origin.id],
         travelSec: (link) =>
@@ -528,6 +575,7 @@ export class PalmaTrafficEngine {
       dt
     );
     incidentLimiter.restore();
+    this.trackRouteDiverted(follows, result);
     this.tick = nowSec;
     this.totals.entered += result.entered;
     this.totals.exited += result.exited;
@@ -668,11 +716,24 @@ export class PalmaTrafficEngine {
 
   public updatePanel(
     panelId: string,
-    payload: { diversionPct?: number; autoBalance?: boolean; activeMessage?: string }
+    payload: { diversionPct?: number; autoBalance?: boolean; activeMessage?: string; routeLinkIds?: readonly string[] }
   ): DynamicMessagePanel | null {
     const panel = this.panels.find((p) => p.id === panelId);
     if (!panel) return null;
     this.markManual(`panel:${panel.id}`);
+
+    // Route the diverted vehicles follow (road-vector redirection); any other update drops it.
+    const route = payload.routeLinkIds;
+    const chained =
+      route !== undefined &&
+      route.length >= 2 &&
+      route[0] === panel.alternativeSegmentId &&
+      route.every((id, i) => {
+        const link = this.graph.links.get(id);
+        return link !== undefined && (i === 0 || this.graph.links.get(route[i - 1])?.toId === link.fromId);
+      });
+    if (chained) this.panelRoutes[panel.id] = [...route];
+    else delete this.panelRoutes[panel.id];
 
     if (typeof payload.autoBalance === 'boolean') {
       panel.autoBalance = payload.autoBalance;
@@ -696,6 +757,12 @@ export class PalmaTrafficEngine {
     );
     this.recomputeMetrics(this.lastThroughputVehPerHour, this.lastDivertedVehPerHour);
     return structuredClone(panel);
+  }
+
+  /** Route a redirected panel's diverted vehicles follow, if any (see `panelRoutes`). */
+  public getPanelRoute(panelId: string): string[] | undefined {
+    const route = this.panelRoutes[panelId];
+    return route ? [...route] : undefined;
   }
 
   public autoOverflowPanels(): { updatedCount: number; message: string } {

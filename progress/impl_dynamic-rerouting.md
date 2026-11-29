@@ -34,9 +34,9 @@ take an optional `routeOverlay` prop.
 - Incident capacity (R5) is applied as an entry cap: a link with factor f accepts at most
   f × capacity × dt per step (0 for a closure) through its free storage, re-tightened before
   each upstream discharge. Vehicles already on the link still leave; conservation holds.
-- The design's "route-following share" (extra flow added to downstream movements of the
-  advertised route) is not implemented: diversion happens only at the panel's source phase
-  (first divergence point), with the advertised route's first link as the alternative.
+- Route-following share: implemented (see Post-review fixes, 2026-11-29). Diversion starts at
+  the panel's source phase onto the advertised route's first link; downstream phases keep the
+  diverted vehicles on the route.
 - Planner demand of a link = max(inflow, outflow, flow before its first incident); a closed
   target needs all panel flow diverted. Closed links cost 10 × free-flow when timing a primary.
 - While a plan controls a panel, auto-balance does not move it; revert restores
@@ -57,3 +57,32 @@ take an optional `routeOverlay` prop.
   **Test:** citizenAdvisories.test.ts "FEAT-004: a plan-controlled panel advises the
   route the applied plan advertises, not its fixed alternative" (also checks the
   fixed alternative returns after revert).
+
+- **Route-following share (decision 2026-11-29 (b)).** Before, diverted vehicles took only the
+  advertised route's first link and then followed default turning ratios (so many left the
+  network at local exits).
+  **Change:** `RoutingState.overrides[panel].routeLinkIds` keeps the applied plan's advertised
+  route. `FlowMovement.followedRatio` and `FlowStepResult.divertedInflow` (flow.ts, additive)
+  report how many panel-diverted vehicles enter each link. The engine tracks them per route
+  link (`routeDiverted`, plain data, so `clone()` copies it): inflow is added, outflow leaves
+  pro rata. At the end of route link i, `routeFollowingOverrides` (diversion.ts) sends the
+  diverted part of the phase queue, (diverted/vehicles on link i) × link queue / phase queue,
+  to route link i + 1. This is a convex mix, r' = (1 − w)·r + w·[next], so ratios stay ≥ 0
+  and sum to 1. It is computed once per step before any discharge. The graph's movements are
+  never changed: a revert or expiry restores the default ratios and empties the tracker.
+  FEAT-006 road-vector redirections pass their DFS path as `routeLinkIds`
+  (`updatePanel`, applier and generators), and that path is followed the same way.
+  **Tests:** `server/routing/routeFollowing.test.ts`, 5 tests: valid ratios summing to 1;
+  3-link route `s-a > a-c > c-t`, where links 2 and 3 get more flow than without a plan, the
+  branches off the route do not, and vehicles are conserved every tick; revert restores the
+  ratios exactly and a mid-plan clone steps identically; the override formula; a redirection
+  route is followed and dropped by a plain update.
+  **Measured (seed 1, morning peak, 08:20, 30 min, panels manual at 0 %):** no closure → no
+  panel diverts (no candidate). Closures on panel primaries, FEAT-004 plan vs do-nothing,
+  with route following (previous first-link-only model in brackets):
+  `seg-marratxi-arago` −5.9 % (−2.5 %), `seg-aeroport-portacamp` −9.7 % (−2.6 %),
+  `seg-algaida-manacor` +3.5 % (+4.6 %), `seg-arago-espanya` −40 % (+1.5 %). None passes 5 %.
+  Following the whole route takes the diverted vehicles to the same end node through its other
+  approaches (for example `seg-portacamp-espanya` and `seg-progres-espanya` into PM-Espanya).
+  The old model's small gains came from diverted vehicles leaving at the 35 % local exits.
+  Road-vector redirections were not promoted in any of these cases.

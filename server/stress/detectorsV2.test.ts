@@ -11,6 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   DistrictGridlockDetector,
+  GROWTH_MIN_SLOPE_VEH_PER_MIN,
   GROWTH_WINDOW_MIN,
   GrowthWindow,
   NodeGridlockDetector,
@@ -56,7 +57,7 @@ test('R6: the healthy run on the reference network passes every detector', () =>
 
 // ── T7: R1 entry-queue growth ──
 
-test('R1: growth window needs 30 one-minute intervals, a positive slope and last ≥ first', () => {
+test('R1: growth window needs 30 one-minute intervals, a slope > 0.5 veh/min and last ≥ first', () => {
   const w = new GrowthWindow();
   for (let i = 0; i < 30; i++) w.push(100 + i);
   assert.equal(w.growing(), false, '30 samples are only 29 minutes');
@@ -68,6 +69,34 @@ test('R1: growth window needs 30 one-minute intervals, a positive slope and last
   const flat = new GrowthWindow();
   for (let i = 0; i <= 30; i++) flat.push(100);
   assert.equal(flat.growing(), false, 'a full but constant queue is bounded');
+});
+
+test('R1, R2 (amendment 2026-11-29 (b)): a full, flat queue is not growth; a slope just above 0.5 veh/min is', () => {
+  assert.equal(GROWTH_MIN_SLOPE_VEH_PER_MIN, 0.5);
+  // A stop line that crossed its floor, filled to storage and stays there (the matrix pattern of
+  // 84–85 of 85 veh): positive LS slope ≈ 0.1 veh/min and last ≥ first, but not growth.
+  const filled = (m: number) => Math.min(85, 69 + m * 2) - (m % 2 === 0 ? 0 : 0.4);
+  const flatFull = new GrowthWindow();
+  for (let m = 0; m <= 30; m++) flatFull.push(m < 5 ? 69 + m : 85 - (m % 3 === 0 ? 1 : 0));
+  assert.ok(flatFull.slope() > 0 && flatFull.slope() <= 0.5, `slope ${flatFull.slope()}`);
+  assert.equal(flatFull.growing(), false, 'filled then flat');
+  const exactly = new GrowthWindow();
+  for (let m = 0; m <= 30; m++) exactly.push(100 + 0.5 * m);
+  assert.equal(exactly.growing(), false, 'slope 0.5 is not above 0.5');
+  const above = new GrowthWindow();
+  for (let m = 0; m <= 30; m++) above.push(100 + 0.51 * m);
+  assert.equal(above.growing(), true, 'slope 0.51 veh/min fails');
+  for (const kind of ['unbounded-entry', 'unbounded'] as const) {
+    const flat = new QueueGrowthDetector(kind);
+    const steep = new QueueGrowthDetector(kind);
+    let failure = null;
+    for (let m = 1; m <= 120; m++) {
+      assert.equal(flat.sample(m * 60, [{ id: 'q', queue: filled(m), floor: 68 }]), null, `${kind}: flat full queue passes`);
+      failure ??= steep.sample(m * 60, [{ id: 'q', queue: 70 + 0.51 * m, floor: 68 }]);
+    }
+    assert.equal(failure?.kind, kind, `${kind}: slope 0.51 veh/min fails`);
+    assert.equal(failure?.at, (GROWTH_WINDOW_MIN + 1) * 60);
+  }
 });
 
 test('R1: entry growth only counts above 5 min of demand; dropping to it restarts the window', () => {
@@ -134,7 +163,7 @@ const floorOf = (detail: string) => Number(/: [\d.]+ veh above ([\d.]+)/.exec(de
 test('R2: unit: a stop-line queue counts only above its floor; at the floor the window restarts', () => {
   const d = new QueueGrowthDetector('unbounded');
   let failure = null;
-  for (let m = 1; m <= 40 && !failure; m++) failure = d.sample(m * 60, [{ id: 'n:0', queue: 80 + m * 0.5, floor: 80 }]);
+  for (let m = 1; m <= 40 && !failure; m++) failure = d.sample(m * 60, [{ id: 'n:0', queue: 80 + m * 0.6, floor: 80 }]);
   assert.equal(failure?.kind, 'unbounded');
   assert.equal(failure?.at, (GROWTH_WINDOW_MIN + 1) * 60, 'above the floor from minute 1, 31 samples');
   assert.match(failure?.detail ?? '', /^stop-line queue of phase n:0: /);
@@ -169,19 +198,22 @@ test('R2: starved corridor phase (no entry backlog) fails as stop-line growth ab
   assert.equal(failureOf(healthy(), 'unbounded'), undefined);
 });
 
-test('R2: a phase with a large entry backlog reports its stop-line queue only (≤ storage), never the backlog', () => {
+test('R2: a phase with a large entry backlog: its stop line fills to storage and stays flat (not growth), R1 reports the backlog', () => {
+  // Amendment 2026-11-29 (b): before, the full-but-flat stop line (85.0 of 85 veh) counted as R2
+  // growth. With slope > 0.5 veh/min it does not; the backlog behind it is R1's alone.
   const s = phaseGrowthScenario();
   const { verdict: v, trace, storage } = runTracing(s, s.target as string);
-  const f = failureOf(v, 'unbounded');
-  assert.ok(f, `expected unbounded, got ${kinds(v)}`);
-  assert.equal(f.id, s.target);
-  assert.match(f.detail, /stop-line queue of phase pm-reina:2: 85\.0 veh above 68\.0/);
-  const at = trace.get(f.at);
-  assert.ok(at && at.backlog > 1, `backlog behind the stop line at ${f.at} s: ${at?.backlog}`);
-  assert.ok(vehOf(f.detail) <= storage(), 'stop line alone, capped by storage');
-  assert.ok(Math.abs(vehOf(f.detail) - (at?.stopLine ?? -1)) < 0.06, 'the sample is the stop-line queue');
-  // The backlog is R1's: it fires on the same phase's origin.
-  assert.equal(failureOf(v, 'unbounded-entry')?.id, `local:${s.target}`);
+  const entry = failureOf(v, 'unbounded-entry');
+  assert.equal(entry?.id, `local:${s.target}`, `R1 fires on the phase's origin, got ${kinds(v)}`);
+  assert.equal(
+    (v.failures ?? []).find((f) => f.kind === 'unbounded' && f.id === s.target),
+    undefined,
+    'R2 does not count the backlog and a flat full stop line is not growth'
+  );
+  const at = trace.get(entry.at);
+  assert.ok(at && at.backlog > 1, `backlog behind the stop line at ${entry.at} s: ${at?.backlog}`);
+  assert.ok(at.stopLine <= storage() + 1e-6, 'stop line capped by storage');
+  assert.ok(at.stopLine > PHASE_FLOOR_SHARE * storage(), 'stop line above its R2 floor (full)');
 });
 
 test('R2 passes and R1 fails when only the entry backlog grows (metered gateway origin)', () => {

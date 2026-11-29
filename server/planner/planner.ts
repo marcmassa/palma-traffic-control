@@ -1,7 +1,13 @@
 import type { CandidatePlan, Forecast, PlanGroup, PlannerState, ScheduledPlan } from '../../shared/types.js';
 import type { PalmaTrafficEngine } from '../trafficEngine.js';
 import { PlanApplier, PlanError } from './applier.js';
-import { EVALUATION_BUDGET_MS, EVALUATION_HORIZON_MIN, type EvaluationResult, evaluate, evaluateAsync } from './evaluator.js';
+import {
+  EVALUATION_BUDGET_MS,
+  EVALUATION_HORIZON_MIN,
+  type EvaluationResult,
+  evaluateGroups,
+  evaluateGroupsAsync,
+} from './evaluator.js';
 import { generateCandidates, rankedBottlenecks } from './generators.js';
 
 /**
@@ -12,11 +18,19 @@ import { generateCandidates, rankedBottlenecks } from './generators.js';
  * shared `PlanApplier`; the planner state is published in the engine state.
  */
 
+/** Predicted bottlenecks a forecast refresh evaluates (decision 2026-11-29 (b)). */
+export const MAX_BOTTLENECKS_PER_FORECAST = 3;
+
+type GroupStart = { nodeId: string; candidates: CandidatePlan[]; atIso: string; atSec: number };
+
 export interface ActionPlannerOptions {
   engine: PalmaTrafficEngine;
   applier?: PlanApplier;
   horizonMin?: number;
-  /** Predicted bottlenecks evaluated per forecast (default 1: each run costs up to the 3 s budget). */
+  /**
+   * Predicted bottlenecks evaluated per forecast (default 3, R1 by decision 2026-11-29 (b)).
+   * They share one baseline run and one 3 s budget (R13).
+   */
   maxBottlenecks?: number;
   /** Groups kept for the comparison view (default 3). */
   keepGroups?: number;
@@ -45,7 +59,7 @@ export class ActionPlanner {
     this.engine = opts.engine;
     this.applier = opts.applier ?? new PlanApplier();
     this.horizonMin = opts.horizonMin ?? EVALUATION_HORIZON_MIN;
-    this.maxBottlenecks = opts.maxBottlenecks ?? 1;
+    this.maxBottlenecks = opts.maxBottlenecks ?? MAX_BOTTLENECKS_PER_FORECAST;
     this.keepGroups = opts.keepGroups ?? 3;
     this.budgetMs = opts.budgetMs ?? EVALUATION_BUDGET_MS;
     this.defer = opts.defer ?? ((fn) => void setImmediate(fn));
@@ -78,31 +92,50 @@ export class ActionPlanner {
 
   /** Asynchronous `refresh` (server): same groups, the event loop keeps running meanwhile. */
   async refreshAsync(forecast: Forecast | undefined = this.engine.getForecast()): Promise<PlanGroup[]> {
-    const fresh: PlanGroup[] = [];
-    for (const nodeId of this.pickBottlenecks(forecast)) {
-      const start = this.startGroup(nodeId);
-      if (!start) continue;
-      const r = await evaluateAsync(this.engine, start.candidates, this.horizonMin, { budgetMs: this.budgetMs });
-      if (this.stopped) return [];
-      fresh.push(this.finishGroup(start, r, forecast));
-    }
-    return this.store(fresh, forecast);
+    const starts = this.startGroups(forecast);
+    if (starts.length === 0) return this.store([], forecast);
+    const r = await evaluateGroupsAsync(
+      this.engine,
+      starts.map((s) => s.candidates),
+      this.horizonMin,
+      { budgetMs: this.budgetMs }
+    );
+    if (this.stopped) return [];
+    return this.store(
+      starts.map((start, i) => this.finishGroup(start, r.groups[i], forecast)),
+      forecast
+    );
   }
 
   /**
    * Generates and evaluates candidates for up to `maxBottlenecks` predicted
-   * bottlenecks (R1, R3–R5); the most severe ones without a plan in force go
-   * first, the ones evaluated longest ago break ties.
+   * bottlenecks (R1, R3–R5); the ones evaluated longest ago go first, then the
+   * most severe, skipping those with a plan in force. All groups come from the
+   * same engine state, share one baseline run and one budget (R13); a budget
+   * cut marks the groups whose candidates were not all run as `truncated`.
    */
   refresh(forecast: Forecast | undefined = this.engine.getForecast()): PlanGroup[] {
-    const fresh: PlanGroup[] = [];
+    const starts = this.startGroups(forecast);
+    if (starts.length === 0) return this.store([], forecast);
+    const r = evaluateGroups(
+      this.engine,
+      starts.map((s) => s.candidates),
+      this.horizonMin,
+      { budgetMs: this.budgetMs }
+    );
+    return this.store(
+      starts.map((start, i) => this.finishGroup(start, r.groups[i], forecast)),
+      forecast
+    );
+  }
+
+  private startGroups(forecast: Forecast | undefined): GroupStart[] {
+    const starts: GroupStart[] = [];
     for (const nodeId of this.pickBottlenecks(forecast)) {
       const start = this.startGroup(nodeId);
-      if (!start) continue;
-      const r = evaluate(this.engine, start.candidates, this.horizonMin, { budgetMs: this.budgetMs });
-      fresh.push(this.finishGroup(start, r, forecast));
+      if (start) starts.push(start);
     }
-    return this.store(fresh, forecast);
+    return starts;
   }
 
   private pickBottlenecks(forecast: Forecast | undefined): string[] {
@@ -118,14 +151,14 @@ export class ActionPlanner {
       .map((x) => x.id);
   }
 
-  private startGroup(nodeId: string) {
+  private startGroup(nodeId: string): GroupStart | undefined {
     const candidates = generateCandidates(this.engine, nodeId, { durationMin: this.horizonMin });
     if (candidates.length === 0) return undefined;
     return { nodeId, candidates, atIso: this.engine.getSimDateTime(), atSec: this.engine.getState().tick };
   }
 
   private finishGroup(
-    start: { nodeId: string; candidates: CandidatePlan[]; atIso: string; atSec: number },
+    start: GroupStart,
     r: EvaluationResult,
     forecast: Forecast | undefined
   ): PlanGroup {

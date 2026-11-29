@@ -20,6 +20,11 @@ export interface CitizenTrafficState {
   googleLiveSegments: number;
   googleTrafficSyncedAt?: string;
   kpis: Pick<NetworkKPIs, 'activeBottlenecks' | 'avgWaitSeconds' | 'networkSaturationPct'>;
+  /**
+   * FEAT-010 R12: `simulation` = the network figures come from the traffic model
+   * without Google or other live link data (absent from older servers).
+   */
+  kpiSource?: 'simulation';
   segments: CitizenCorridor[];
   /** FEAT-010 R13: provider ids whose data is in this state (attribution shown by the page). */
   attributions?: string[];

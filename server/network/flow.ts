@@ -6,9 +6,14 @@ import { demandWave, type SeededRng } from './rng.js';
 /** Conservation tolerance per tick, in vehicles (R6). */
 export const CONSERVATION_TOLERANCE = 1e-6;
 
-/** A movement after PMV adjustment; `divertedRatio` is the part moved there by a panel. */
+/**
+ * A movement after PMV adjustment; `divertedRatio` is the part moved there by a panel,
+ * `followedRatio` the part of panel-diverted vehicles kept on an advertised route
+ * downstream (FEAT-004 route-following share).
+ */
 export interface FlowMovement extends Movement {
   divertedRatio?: number;
+  followedRatio?: number;
 }
 
 export interface FlowContext {
@@ -44,6 +49,8 @@ export interface FlowStepResult {
   /** Link id → vehicles that entered / left the link this step. */
   linkInflow: Map<string, number>;
   linkOutflow: Map<string, number>;
+  /** Link id → panel-diverted vehicles that entered it (diverted or route-following share). */
+  divertedInflow: Map<string, number>;
 }
 
 export interface NetworkCounts {
@@ -110,6 +117,7 @@ export function stepFlow(graph: RoadGraph, ctx: FlowContext, dtSec: number): Flo
     queuedVehSecByNode: new Map(),
     linkInflow: new Map(),
     linkOutflow: new Map(),
+    divertedInflow: new Map(),
   };
   if (dtSec <= 0) return result;
   const now = ctx.nowSec;
@@ -193,6 +201,9 @@ export function stepFlow(graph: RoadGraph, ctx: FlowContext, dtSec: number): Flo
             result.exited += send;
           }
           if (send > 0 && m.divertedRatio) result.diverted += send * (m.divertedRatio / m.ratio);
+          if (send > 0 && m.toLinkId !== null && (m.divertedRatio || m.followedRatio)) {
+            add(result.divertedInflow, m.toLinkId, (send * ((m.divertedRatio ?? 0) + (m.followedRatio ?? 0))) / m.ratio);
+          }
           sent += send;
         }
       }

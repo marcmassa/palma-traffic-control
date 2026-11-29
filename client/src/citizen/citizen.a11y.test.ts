@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import type { CitizenTrafficState } from '../../../shared/citizen';
-import { CONSENT_POLICY_VERSION, SIMULATION_DISCLOSURE } from '../../../shared/compliance';
+import { CITIZEN_KPI_DISCLOSURE, CONSENT_POLICY_VERSION, SIMULATION_DISCLOSURE } from '../../../shared/compliance';
 import { createPage, runAxe, tabbable, type PageEnv } from '../testing/jsdomEnv';
 
 const STATE: CitizenTrafficState = {
@@ -16,6 +16,7 @@ const STATE: CitizenTrafficState = {
   googleLiveSegments: 1,
   googleTrafficSyncedAt: '08:00',
   kpis: { activeBottlenecks: 1, avgWaitSeconds: 30, networkSaturationPct: 50 },
+  kpiSource: 'simulation',
   segments: [
     { id: 'a', name: 'Via Cintura', scope: 'urban', path: [{ lat: 39.57, lng: 2.63 }, { lat: 39.58, lng: 2.64 }], currentLoadPct: 70, travelTimeSec: 300, googleRestricted: true },
     { id: 'b', name: 'Ma-13', scope: 'island', path: [{ lat: 39.6, lng: 2.7 }, { lat: 39.7, lng: 2.8 }], currentLoadPct: 30, travelTimeSec: 600 },
@@ -224,6 +225,20 @@ test('D10-2/R12: the road list shows no Google-derived level, colour or time for
     const other = rows.find((li) => li.querySelector('.cz-road-name')?.textContent === 'Ma-13')!;
     assert.match(other.querySelector('.cz-road-state')!.textContent!, /Fluido · 10 min/);
     assert.ok(rows.at(-1) === google, 'a link without a value is listed last, not ranked by its Google load');
+  } finally {
+    await h.unmount();
+  }
+});
+
+test('R12 (decision 2026-11-29 b): the network figures are labelled model estimates, never "real Google traffic"', async () => {
+  const h = await renderCitizen();
+  try {
+    const doc = h.env.window.document;
+    const note = doc.querySelector('[data-compliance="citizen-kpi-source"]');
+    assert.equal(note?.textContent, CITIZEN_KPI_DISCLOSURE);
+    const source = doc.querySelector('.cz-status-source')!.textContent!;
+    assert.equal(source, 'Estimación del modelo de tráfico de la red', 'Google live segments exist, but the KPIs are not theirs');
+    assert.doesNotMatch(doc.querySelector('.cz-status')!.textContent!, /Google/);
   } finally {
     await h.unmount();
   }

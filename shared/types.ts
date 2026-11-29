@@ -245,7 +245,13 @@ export type PlanAction =
    * FEAT-004 diversion plan for `targetLinkId` (recomputed fresh when applied), or
    * explicit panel settings promoted over road vectors (BFS/DFS) when `panels` is set.
    */
-  | { kind: 'diversion'; planId: string; targetLinkId?: string; panels?: Array<{ panelId: string; diversionPct: number }> }
+  | {
+      kind: 'diversion';
+      planId: string;
+      targetLinkId?: string;
+      /** `routeLinkIds`: the DFS path the redirected vehicles follow (route-following share). */
+      panels?: Array<{ panelId: string; diversionPct: number; routeLinkIds?: string[] }>;
+    }
   | { kind: 'metering'; originId: string; maxVehPerMin: number };
 
 export type PlanActionKind = PlanAction['kind'];

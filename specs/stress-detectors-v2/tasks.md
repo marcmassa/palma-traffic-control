@@ -31,6 +31,12 @@
 - [x] **T22** — Tests: R2 fails on stop-line growth without counting backlog and passes when only the entry backlog grows; all-failures report; smoke duration ≥ 45 min _(R2, R9, R10)_
 - [x] **T23** — Re-run `npm run stress`, update verdicts in `progress/impl_stress-detectors-v2.md` _(R8, R9)_
 
+## Amendment 2026-11-29 (b)
+
+- [x] **T24** — Growth rule: slope > 0.5 veh/min over the 30-min window plus last ≥ first; full-but-flat queues are not growth _(R1, R2)_
+- [x] **T25** — CI smoke subset at 1× and 1.2× demand gates growth failures again (no diagnostics-only path) _(R10)_
+- [x] **T26** — Tests: flat full queue passes, slope just above 0.5 fails; smoke gate fails on injected growth; re-run matrix and update verdicts _(R1, R2, R8, R10)_
+
 ## Closure
 
 - [x] **T15** — Document traceability `R<n> ↔ test` in `progress/impl_stress-detectors-v2.md`

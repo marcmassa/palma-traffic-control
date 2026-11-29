@@ -8,6 +8,7 @@ import type {
   Route,
   TrafficEvent,
 } from '../../shared/types.js';
+import type { RouteFollow } from '../network/diversion.js';
 import type { RoadGraph } from '../network/graph.js';
 import {
   addIncident,
@@ -50,7 +51,16 @@ export interface RoutingState {
   planSeq: number;
   applied: Record<string, AppliedPlan>;
   /** Panel id → links its diversion uses while a plan controls it. */
-  overrides: Record<string, { planId: string; primaryLinkId: string; alternativeLinkId: string }>;
+  overrides: Record<
+    string,
+    {
+      planId: string;
+      primaryLinkId: string;
+      alternativeLinkId: string;
+      /** Advertised route the diverted vehicles follow (route-following share); `[0]` = alternativeLinkId. */
+      routeLinkIds?: string[];
+    }
+  >;
   /** Segment id → wall-clock ms of its last live travel-time update (R3). */
   liveAtMs: Record<string, number>;
   /** Link id → vehicles/min it carried when its first incident started. */
@@ -187,6 +197,22 @@ export function effectivePanels(state: RoutingState, panels: DynamicMessagePanel
   });
 }
 
+/**
+ * Advertised routes the flow model makes diverted vehicles follow beyond the
+ * first link (design: route-following share), for plan-controlled panels that divert now.
+ */
+export function routeFollows(state: RoutingState, graph: RoadGraph, panels: readonly DynamicMessagePanel[]): RouteFollow[] {
+  const follows: RouteFollow[] = [];
+  for (const panel of panels) {
+    const o = state.overrides[panel.id];
+    if (!o?.routeLinkIds || o.routeLinkIds.length < 2 || !(Math.min(panel.diversionPct, panel.maxDiversionPct) > 0)) continue;
+    const primary = graph.links.get(o.primaryLinkId);
+    if (!primary || primary.fromId !== panel.sourceNodeId) continue;
+    follows.push({ panelId: panel.id, linkIds: o.routeLinkIds });
+  }
+  return follows;
+}
+
 function linkName(host: RoutingHost, linkId: string): string {
   return host.segments.find((s) => s.id === linkId)?.name ?? linkId;
 }
@@ -245,7 +271,12 @@ function doPlan(
     const route = routes.get(setting.advertisedRouteId);
     const primaryLinkId = plan.panelPrimaryLinkIds?.[panel.id]?.[0];
     if (route && primaryLinkId && route.linkIds[0] && route.linkIds[0] !== primaryLinkId) {
-      state.overrides[panel.id] = { planId: plan.id, primaryLinkId, alternativeLinkId: route.linkIds[0] };
+      state.overrides[panel.id] = {
+        planId: plan.id,
+        primaryLinkId,
+        alternativeLinkId: route.linkIds[0],
+        routeLinkIds: [...route.linkIds],
+      };
     } else {
       delete state.overrides[panel.id];
     }

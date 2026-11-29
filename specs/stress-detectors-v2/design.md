@@ -7,8 +7,11 @@
 
 Detectors are online, constant-memory trackers fed once per simulated second
 from engine snapshots. Growth detectors keep a 30-minute window of per-minute
-samples and test "keeps growing" as a positive least-squares slope over the
-window plus a last-sample ≥ first-sample check. Gridlock detectors track zero or
+samples and test "keeps growing" as a least-squares slope over the window of
+more than 0.5 vehicles per minute plus a last-sample ≥ first-sample check, so a
+queue that filled and stays flat is not growth (amended 2026-11-29, human
+decision). The CI smoke subset uses demand the network copes with (1× and 1.2×)
+and fails on growth again. Gridlock detectors track zero or
 low discharge windows and arm a recovery timer when the harness drops demand
 back to 1×. Districts come from `IntersectionNode.district` (urban) and
 `island` (gateways); baselines are measured on a 1× warm-up clone.
