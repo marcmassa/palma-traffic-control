@@ -36,3 +36,7 @@ Append-only log of architectural decisions.
 - **FEAT-004/006:** implement route-following share along the whole advertised route and evaluate up
   to 3 predicted bottlenecks per forecast within the 3 s budget.
 - **Legal data:** keep placeholders (demo, no real data controller yet).
+
+## 2026-11-29 (c) — Decision (MarcMassa)
+
+- **Citizen advisories (FEAT-010 R12/R13):** `/api/citizen`, `/api/citizen/state` and push wake-ups use the simulation-only twin (diversions and bottlenecks from its state); no Google `live-jam` advisory or Google delay on the citizen page; real incidents only from non-Google providers (TomTom, DGT…) after operator confirmation, with provider attribution. The operator page keeps the fused data.

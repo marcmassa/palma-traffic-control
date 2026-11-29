@@ -179,7 +179,11 @@ export interface TrafficEvent {
   message: string;
 }
 
-export type AdvisoryKind = 'diversion' | 'bottleneck' | 'live-jam';
+/**
+ * `live-jam` is operator-side only (Google live spans); the citizen page never gets it
+ * (FEAT-010 R12). `incident` is a provider incident (TomTom, DGT…) an operator confirmed.
+ */
+export type AdvisoryKind = 'diversion' | 'bottleneck' | 'live-jam' | 'incident';
 
 /** Who activated a diversion: the operator by hand, or auto-balance / global optimisation. */
 export type AdvisoryTrigger = 'operator' | 'auto';
@@ -219,6 +223,8 @@ export interface CitizenAdvisory {
   /** Congestion delay avoided by taking the alternative, in whole minutes (0 = no clear gain). */
   estimatedSavingMin?: number;
   route?: AdvisoryRoute;
+  /** `incident` only: provider id of the confirmed incident (attribution shown, FEAT-010 R13). */
+  source?: string;
 }
 
 /** Rule-based autopilot (FEAT-006) status. */

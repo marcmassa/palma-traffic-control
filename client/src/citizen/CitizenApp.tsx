@@ -46,7 +46,8 @@ function sinceLabel(iso: string): string {
 
 function kindLabel(advisory: CitizenAdvisory): string {
   if (advisory.kind === 'diversion') return 'Desvío recomendado';
-  if (advisory.kind === 'live-jam') return 'Retención real';
+  // FEAT-010 R12 (decision 2026-11-29 c): the server never sends `live-jam` to the citizen page.
+  if (advisory.kind === 'incident') return 'Incidencia confirmada';
   return 'Tráfico muy denso';
 }
 

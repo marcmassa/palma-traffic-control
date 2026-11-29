@@ -11,6 +11,7 @@ import {
   pointAlongPath,
 } from '../shared/citizen.js';
 import type { AdvisoryRoute, CitizenAdvisory } from '../shared/types.js';
+import { type CreateServerOptions, createServer, type ProxfficServer } from './index.js';
 import { PalmaTrafficEngine } from './trafficEngine.js';
 import {
   buildVapidAuthorization,
@@ -146,7 +147,7 @@ test('same inputs and clock produce identical advisories', () => {
   assert.deepEqual(run(), run());
 });
 
-test('a real Google jam raises a live-jam advisory that clears with the next clean sync', () => {
+test('operator side: a real Google jam raises a live-jam advisory that clears with the next clean sync (never sent to citizens, see 2026-11-29 c)', () => {
   const engine = new PalmaTrafficEngine(false, fixedClock().now);
   const seg = engine.getState().segments[0];
   const live = (speed: 'TRAFFIC_JAM' | 'NORMAL') => ({
@@ -384,4 +385,172 @@ test('FEAT-004: a plan-controlled panel advises the route the applied plan adver
   engine.updatePanel('pmv-s1', { diversionPct: 30 });
   const after = engine.getState().advisories.find((a) => a.kind === 'diversion' && a.panelId === 'pmv-s1')!;
   assert.equal(after.alternativeRoad, panel.alternativeLabel);
+});
+
+// ── FEAT-010 R12/R13, human decision 2026-11-29 (c): citizen advisories from the simulation twin ──
+
+const TWIN_NOW = () => Date.parse('2026-11-29T08:00:00Z');
+
+/** Google live data: a jam on the first link and a heavy delay on every link (operator side only). */
+function applyGoogleJam(engine: PalmaTrafficEngine): string {
+  const segments = engine.getState().segments;
+  const jammed = segments[0];
+  engine.applyGoogleLiveData({
+    [jammed.id]: {
+      delayFactor: 2.5,
+      path: jammed.path,
+      spans: [{ speed: 'TRAFFIC_JAM', path: jammed.path }],
+      liveDurationSec: 900,
+      staticDurationSec: 300,
+      distanceMeters: 4000,
+    },
+  });
+  engine.applyGoogleDelayFactors(Object.fromEntries(segments.map((s) => [s.id, 2.5])));
+  return jammed.id;
+}
+
+/** The same operator commands and steps on any engine. */
+function driveCitizenScenario(engine: PalmaTrafficEngine): void {
+  for (let i = 0; i < 240; i++) engine.step(1);
+  engine.updatePanel(PANEL_ID, { diversionPct: 40 });
+  for (let i = 0; i < 30; i++) engine.step(1);
+}
+
+interface CitizenServer {
+  base: string;
+  run(fn: () => void): void;
+  srv: ProxfficServer;
+}
+
+async function withCitizenServer<T>(
+  engine: PalmaTrafficEngine,
+  fn: (ctx: CitizenServer) => Promise<T>,
+  extra: Partial<CreateServerOptions> = {}
+): Promise<T> {
+  const srv = createServer({ engine, env: {}, ...extra });
+  await new Promise<void>((r) => srv.http.listen(0, r));
+  try {
+    const { port } = srv.http.address() as { port: number };
+    return await fn({ base: `http://127.0.0.1:${port}`, run: (f) => srv.gateway.run({ kind: 'system' }, f), srv });
+  } finally {
+    await srv.close();
+  }
+}
+
+type CitizenPayload = { advisories: CitizenAdvisory[]; attributions?: string[] };
+
+test('R12 (2026-11-29 c): with a Google jam the operator gets a live-jam advisory, the citizen payload none, and its advisories equal a twin without Google', async () => {
+  const live = new PalmaTrafficEngine(false, { seed: 7, now: TWIN_NOW });
+  const reference = new PalmaTrafficEngine(false, { seed: 7, now: TWIN_NOW });
+  await withCitizenServer(live, async ({ base, run }) => {
+    const jammedId = applyGoogleJam(live);
+    run(() => driveCitizenScenario(live));
+    driveCitizenScenario(reference);
+
+    const operator = (await (await fetch(`${base}/api/state`)).json()) as { advisories: CitizenAdvisory[] };
+    assert.ok(
+      operator.advisories.some((a) => a.kind === 'live-jam' && a.affectedSegmentId === jammedId),
+      'operator side unchanged: the Google jam is advised there'
+    );
+
+    const state = (await (await fetch(`${base}/api/citizen/state`)).json()) as CitizenPayload;
+    const feed = (await (await fetch(`${base}/api/citizen`)).json()) as CitizenPayload & {
+      notifications: Array<{ body: string; title: string }>;
+    };
+    for (const advisories of [state.advisories, feed.advisories]) {
+      assert.ok(!advisories.some((a) => a.kind === 'live-jam'), 'no live-jam advisory for citizens');
+      assert.ok(!advisories.some((a) => /google/i.test(`${a.title} ${a.detail}`)), 'no Google text');
+    }
+    assert.ok(!feed.notifications.some((n) => /google/i.test(`${n.title} ${n.body}`)));
+
+    const expected = reference.getState().advisories;
+    const byKind = (list: CitizenAdvisory[], kind: CitizenAdvisory['kind']) => list.filter((a) => a.kind === kind);
+    assert.ok(byKind(expected, 'diversion').length === 1, 'the scenario raises a diversion');
+    assert.deepEqual(byKind(state.advisories, 'bottleneck'), byKind(expected, 'bottleneck'), 'bottlenecks = no-Google twin');
+    assert.deepEqual(byKind(state.advisories, 'diversion'), byKind(expected, 'diversion'), 'diversions = no-Google twin');
+    assert.deepEqual(feed.advisories, state.advisories);
+  });
+});
+
+test('R12/R13 (2026-11-29 c): a confirmed TomTom incident is a citizen advisory with attribution; unconfirmed, operator or Google incidents are not', async () => {
+  const engine = new PalmaTrafficEngine(false, { seed: 7, now: TWIN_NOW });
+  const links = engine.getState().segments.map((s) => s.id);
+  await withCitizenServer(engine, async ({ base, run }) => {
+    const observedAt = TWIN_NOW();
+    run(() =>
+      engine.setIncidentSuggestions([
+        { source: 'tomtom', externalId: 't1', linkId: links[1], type: 'closure', capacityFactor: 0, description: 'x', observedAt },
+        { source: 'dgt', externalId: 'd1', linkId: links[2], type: 'capacity', capacityFactor: 0.5, description: 'y', observedAt },
+        { source: 'google', externalId: 'g1', linkId: links[3], type: 'closure', capacityFactor: 0, description: 'z', observedAt },
+      ])
+    );
+    const suggestions = engine.getIncidentSuggestions();
+    const idFor = (source: string) => suggestions.find((s) => s.source === source)!.id;
+    run(() => {
+      engine.confirmIncidentSuggestion(idFor('tomtom'));
+      engine.confirmIncidentSuggestion(idFor('google'));
+      engine.createIncident({ linkId: links[4], type: 'closure', capacityFactor: 0 });
+    });
+
+    const state = (await (await fetch(`${base}/api/citizen/state`)).json()) as CitizenPayload;
+    const incidents = state.advisories.filter((a) => a.kind === 'incident');
+    assert.equal(incidents.length, 1, 'only the confirmed non-Google provider incident');
+    const [incident] = incidents;
+    assert.equal(incident.source, 'tomtom');
+    assert.equal(incident.affectedSegmentId, links[1]);
+    assert.ok(incident.detail.includes('© TomTom'), 'R13: provider attribution in the advisory');
+    assert.ok(!/google/i.test(`${incident.title} ${incident.detail}`));
+    assert.ok(state.attributions?.includes('tomtom'), 'R13: attribution listed in the payload');
+    assert.ok(!state.advisories.some((a) => a.affectedSegmentId === links[2] || a.affectedSegmentId === links[3]));
+    assert.ok(isNotifiable(incident));
+
+    // The DGT suggestion becomes an advisory once the operator confirms it.
+    run(() => engine.confirmIncidentSuggestion(idFor('dgt')));
+    const after = (await (await fetch(`${base}/api/citizen`)).json()) as CitizenPayload & { notifications: unknown[] };
+    const dgt = after.advisories.find((a) => a.kind === 'incident' && a.source === 'dgt');
+    assert.ok(dgt && dgt.detail.includes('Dirección General de Tráfico'));
+    assert.equal(after.notifications.length, after.advisories.filter(isNotifiable).length);
+  });
+});
+
+test('R12 (2026-11-29 c): push wake-ups fire only on citizen (twin) advisories, not on a Google live jam', async () => {
+  const kp = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const jwk = kp.privateKey.export({ format: 'jwk' });
+  const pub = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, 'base64url'), Buffer.from(jwk.y!, 'base64url')]).toString('base64url');
+  const env = { VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: jwk.d! };
+  let wakeups = 0;
+  const pushFetch = (async () => {
+    wakeups++;
+    return new Response(null, { status: 201 });
+  }) as unknown as typeof fetch;
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+
+  const engine = new PalmaTrafficEngine(false, { seed: 7, now: TWIN_NOW });
+  await withCitizenServer(
+    engine,
+    async ({ base, run, srv }) => {
+      const res = await fetch(`${base}/api/citizen/push-subscriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/twin', keys: { p256dh: 'pk', auth: 'au' } }),
+      });
+      assert.equal(res.status, 201);
+
+      applyGoogleJam(engine);
+      assert.ok(engine.getState().advisories.some((a) => a.kind === 'live-jam'), 'operator sees the jam');
+      srv.broadcastState();
+      await settle();
+      assert.equal(wakeups, 0, 'a Google jam never wakes citizen subscribers');
+
+      run(() => engine.updatePanel(PANEL_ID, { diversionPct: 40 }));
+      srv.broadcastState();
+      await settle();
+      assert.equal(wakeups, 1, 'a twin diversion wakes them once');
+
+      srv.broadcastState();
+      await settle();
+      assert.equal(wakeups, 1, 'the same advisory does not wake them again');
+    },
+    { env, pushFetch }
+  );
 });

@@ -108,9 +108,13 @@ export function findNewAdvisories(
   return advisories.filter((advisory) => !seenIds.has(advisory.id));
 }
 
-/** Diversions and real jams raise a system notification; modelled bottlenecks only show in the list. */
+/**
+ * Diversions and confirmed provider incidents raise a system notification; modelled
+ * bottlenecks only show in the list. `live-jam` (Google) never reaches the citizen page
+ * (FEAT-010 R12, decision 2026-11-29 c), so it is not notifiable.
+ */
 export function isNotifiable(advisory: CitizenAdvisory): boolean {
-  return advisory.kind === 'diversion' || advisory.kind === 'live-jam';
+  return advisory.kind === 'diversion' || advisory.kind === 'incident';
 }
 
 export interface AdvisoryNotification {

@@ -216,6 +216,25 @@
         "evidence_ref": "Claude Code session 2026-11-29: answer 'Stricter rule + gate' approving amended FEAT-011 design (progress/decisions.md)",
         "assurance": "declared-unmanaged-no-roles"
       }
+    },
+    {
+      "id": "FEAT-012",
+      "name": "area-aware-diversion",
+      "title": "Diversions that bypass the whole congested area",
+      "description": "Measured after route following (FEAT-004 fix): diversions send traffic to the same end node through its other approaches, which then saturate (e.g. -40 % when closing Aragó→Espanya). Make diversions avoid the whole congested area, check capacity up to the rejoin point, divert only through-traffic (not traffic ending in the area), pick panels further upstream (gateways), and recommend a diversion only when it beats the best non-diversion plan.",
+      "type": "feat",
+      "status": "in_progress",
+      "sdd": true,
+      "priority": "P1",
+      "agent": "typescript-implementer",
+      "sprint": "S4",
+      "spec_approval": {
+        "spec_digest": "adebd7c89daae098b1838bc1878163d37167d04ffb974ef5aae7474f70f9364f",
+        "task_digest": "cd05baaeb234a37803dfd691d7c4b0ed11f8bfba28e13dcaac274b3027a2625c",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-29: answer 'Approve and implement' for FEAT-012",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     }
   ]
 }

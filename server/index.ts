@@ -163,6 +163,8 @@ export interface CreateServerOptions {
   auditRetentionYears?: number;
   /** Push subscription retention in days (R9, default 180). */
   pushRetentionDays?: number;
+  /** HTTP client for push wake-ups (tests observe them); defaults to global `fetch`. */
+  pushFetch?: typeof fetch;
   /** Throw on a control change that bypasses the actuation gateway (tests). */
   strictActuation?: boolean;
   /** Authorisations for connectors to real equipment (R2); none exist yet. */
@@ -326,22 +328,23 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
   // Background Web Push for the citizen view: active only with VAPID keys in the environment.
   const vapidConfig = loadVapidConfig(env);
   const pushSubscriptions = new PushSubscriptionStore({ retentionDays: opts.pushRetentionDays });
-  const announcedAdvisoryIds = new Set(engine.getState().advisories.map((a) => a.id));
+  // Decision 2026-11-29 (c): wake-ups follow the citizen (twin) advisories, never the fused engine's.
+  const announcedAdvisoryIds = new Set(citizenKpis.advisories().map((a) => a.id));
 
-  /** Wakes push subscribers when a diversion or a real jam appears. */
+  /** Wakes push subscribers when a diversion or a confirmed provider incident appears. */
   function announceNewAdvisories(advisories: CitizenAdvisory[]): void {
     const fresh = findNewAdvisories(announcedAdvisoryIds, advisories);
     announcedAdvisoryIds.clear();
     for (const advisory of advisories) announcedAdvisoryIds.add(advisory.id);
     if (vapidConfig && pushSubscriptions.size > 0 && fresh.some(isNotifiable)) {
-      void sendPushWakeups(pushSubscriptions, vapidConfig);
+      void sendPushWakeups(pushSubscriptions, vapidConfig, opts.pushFetch);
     }
   }
 
   // WS protocol v2 with deltas and backpressure; legacy full state without `?v=2` (FEAT-007).
   const hub = new Hub({
     snapshot: () => engine.getState(),
-    onBroadcast: (state) => announceNewAdvisories(state.advisories),
+    onBroadcast: () => announceNewAdvisories(citizenKpis.advisories()),
   });
 
   /** Sends what changed to every client now (after an accepted command). */
@@ -368,8 +371,9 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
   });
 
   // Citizen view: advisories with ready-made notification texts (also read by the service worker).
+  // Decision 2026-11-29 (c): advisories from the simulation twin; no Google `live-jam` (R12).
   app.get('/api/citizen', (_req, res) => {
-    const { advisories } = engine.getState();
+    const advisories = citizenKpis.advisories();
     res.json({
       pushPublicKey: vapidConfig?.publicKey ?? null,
       advisories,
@@ -378,7 +382,8 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
   });
 
   app.get('/api/citizen/state', (_req, res) => {
-    const { advisories, googleLiveSegments, googleTrafficSyncedAt, segments, providers, weather } = engine.getState();
+    const { googleLiveSegments, googleTrafficSyncedAt, segments, providers, weather } = engine.getState();
+    const advisories = citizenKpis.advisories();
     const schematic = engine.getSchematicPaths();
     // FEAT-010 R12: the citizen map is not a Google map: schematic geometry, Google-fed links flagged.
     const corridors = segments.map((seg) => toNonGoogleSegment(seg, schematic.get(seg.id)));
@@ -387,6 +392,8 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
     if (googleLiveSegments > 0) attributions.add('google');
     if (weather?.source) attributions.add(weather.source);
     for (const p of providers ?? []) if (p.status === 'ok' && p.id !== 'weather') attributions.add(p.id);
+    // R13: a confirmed provider incident shown as an advisory carries its provider's attribution.
+    for (const a of advisories) if (a.source) attributions.add(a.source);
     const state: CitizenTrafficState = {
       advisories,
       googleLiveSegments,
