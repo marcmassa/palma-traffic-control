@@ -54,3 +54,8 @@ on every REST command, autopilot/scheduled plan and PMV auto-balance (R1–R6); 
 interim guard, CONTROL_TOKEN = supervisor until OPERATOR_TOKENS (R16/R17); HSTS/CSP/nosniff from the provider register, also in
 vercel.json (R18); minimised push with TTL (R8/R9); citizen consent, push notice, legal pages es/ca, axe 0 violations (R7, R10–R15);
 vector/citizen maps without Google geometry (R12); drift tests (R19/R20). 350/350 tests. See [impl_legal-compliance.md](impl_legal-compliance.md).
+
+2026-11-29 — FEAT-002 network-flow-model done: directed road graph with storage, OD/local demand, turning ratios, cohort
+travel, spillback and origin queues; vehicle conservation every tick (R6), seeded determinism and clone() (R15/R16).
+Calibration Q1 resolved by human decision (net local demand, ratio balancing, demandScale 0.8; see decisions.md).
+Closing review PASS (review_feat001-004.md); transition run by the human. See [impl_network-flow-model.md](impl_network-flow-model.md).

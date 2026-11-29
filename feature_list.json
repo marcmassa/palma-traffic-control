@@ -40,7 +40,7 @@
       "title": "Conserving city-wide flow model",
       "description": "Foundation for every later feature. Replace the fixed 0.42 downstream split and the silent 85-vehicle queue clamp with a directed road graph: origin-destination demand per gateway, turning ratios per phase, per-segment storage capacity, vehicle conservation (inflow = outflow + stored + exited) and spillback when a downstream segment is full. Index nodes and segments by id instead of linear find() in the tick loop.",
       "type": "feat",
-      "status": "in_progress",
+      "status": "done",
       "sdd": true,
       "priority": "P0",
       "agent": "typescript-implementer",

@@ -37,5 +37,5 @@
 
 - [x] **T25** — Document traceability `R<n> ↔ test` in `progress/impl_network-flow-model.md`
 - [x] **T26** — Run `./check.sh`, `npm test`, `npm run typecheck`, `npm run build`
-- [ ] **T27** — Transition to `done` with `./.agents/bootstrap.sh workflow-transition`
-- [ ] **T28** — Log a ≤5-line summary in `progress/history.md`
+- [x] **T27** — Transition to `done` with `./.agents/bootstrap.sh workflow-transition`
+- [x] **T28** — Log a ≤5-line summary in `progress/history.md`
