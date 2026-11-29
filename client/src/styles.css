@@ -984,13 +984,11 @@ dialog::backdrop {
 
 /* FEAT-010 R3/R13: simulation disclosure, attributions, legal links (operator page) */
 .compliance-bar {
-  position: absolute;
-  left: 0.5rem;
-  bottom: 0.5rem;
-  z-index: 5;
-  max-width: min(46rem, calc(100% - 1rem));
-  padding: 0.35rem 0.6rem;
-  border-radius: 6px;
+  /* In the flow at the end of the map column: always visible, never covering panels. */
+  order: 99;
+  flex: 0 0 auto;
+  padding: 0.35rem 0.75rem;
+  border-block-start: 1px solid rgba(148, 163, 184, 0.18);
   background: rgba(8, 13, 23, 0.92);
   color: #e2e8f0;
   font-size: 0.72rem;
