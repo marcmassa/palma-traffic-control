@@ -45,8 +45,9 @@ export function reportMarkdown(report: StressReport): string {
   ];
   const queue = (q: { id: string; veh: number } | null | undefined) => (q ? `${q.veh} (${q.id})` : '—');
   for (const v of report.runs) {
+    const more = Math.max(0, (v.failures?.length ?? 0) - 1);
     const failure = v.failure
-      ? `${v.failure.kind} at ${v.failure.at} s${v.failure.id ? ` (${v.failure.id})` : ''}`
+      ? `${v.failure.kind} at ${v.failure.at} s${v.failure.id ? ` (${v.failure.id})` : ''}${more > 0 ? ` +${more} more` : ''}`
       : '—';
     lines.push(
       `| ${runLabel(v.run)} | ${v.ok ? 'PASS' : 'FAIL'} | ${failure} | ${v.worstQueue} | ${v.worstRedWaitSec} | ${v.throughputVehH} | ` +
@@ -57,7 +58,9 @@ export function reportMarkdown(report: StressReport): string {
   if (failures.length > 0) {
     lines.push('', '## Failures', '');
     for (const v of failures) {
-      lines.push(`- **${runLabel(v.run)}**: ${(v.failure?.detail ?? '').split('\n')[0]}`);
+      const f = v.failure;
+      const where = f && f.kind !== 'error' ? `${f.kind} at ${f.at} s${f.id ? ` (${f.id})` : ''}: ` : '';
+      lines.push(`- **${runLabel(v.run)}**: ${where}${(f?.detail ?? '').split('\n')[0]}`);
       for (const f of (v.failures ?? []).slice(1)) lines.push(`  - also ${f.kind} at ${f.at} s${f.id ? ` (${f.id})` : ''}: ${f.detail}`);
     }
   }

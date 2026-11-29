@@ -4,30 +4,37 @@
  * districts (R5) and the new report fields (R7).
  */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
   DistrictGridlockDetector,
+  GROWTH_WINDOW_MIN,
   GrowthWindow,
   NodeGridlockDetector,
+  PHASE_FLOOR_SHARE,
   QueueGrowthDetector,
   StressMonitor,
 } from './detectors.js';
 import { districtBaselines, districtsOf, ISLAND_DISTRICT, UNASSIGNED_DISTRICT } from './districts.js';
 import { buildReport, reportMarkdown, writeReports } from './report.js';
-import { engineGraph, runStress, type StressVerdict } from './runner.js';
+import { approachStorage, engineGraph, runStress, type StressHookContext, type StressVerdict } from './runner.js';
+import { SMOKE_DURATION_SEC } from './smoke.js';
 import {
   conservationScenario,
   districtGridlockScenario,
+  entryBacklogOnlyScenario,
   entryGrowthScenario,
   healthyScenario,
   nodeGridlockScenario,
   phaseGrowthScenario,
   starvationScenario,
+  stopLineGrowthScenario,
   type CraftedScenario,
 } from './scenarios.js';
+import { phaseQueue } from '../network/flow.js';
 import { PalmaTrafficEngine } from '../trafficEngine.js';
 
 const run = (s: CraftedScenario) => runStress(s.run, s.options);
@@ -94,16 +101,97 @@ test('R1: closed-gateway scenario on the reference network fails as unbounded en
   assert.equal(failureOf(healthy(), 'unbounded-entry'), undefined, 'healthy run passes R1');
 });
 
-// ── T8: R2 phase-queue growth ──
+// ── T8, T22: R2 stop-line queue growth (amendment 2026-11-29: entry backlog excluded, floor 80 %) ──
 
-test('R2: starved-approach scenario fails as unbounded phase growth naming the phase; healthy passes', () => {
-  const s = phaseGrowthScenario();
-  const v = run(s);
+/**
+ * Runs a scenario while recording, once per simulated minute, the stop-line queue
+ * of `key` and the entry backlog of the origins at that phase.
+ */
+function runTracing(s: CraftedScenario, key: string) {
+  const trace = new Map<number, { stopLine: number; backlog: number }>();
+  let storage = 0;
+  const onTick = s.options.hooks?.onTick;
+  const options = {
+    ...s.options,
+    hooks: {
+      ...s.options.hooks,
+      onTick: (ctx: StressHookContext) => {
+        onTick?.(ctx);
+        if (ctx.t === 0) storage = approachStorage(ctx.graph, key);
+        if (ctx.t % 60 !== 0) return;
+        let backlog = 0;
+        for (const o of ctx.graph.origins.values()) if (`${o.nodeId}:${o.phaseIndex}` === key) backlog += o.queuedVeh;
+        // State at the start of tick t = state sampled at the end of tick t − 1 (minute sample at t).
+        trace.set(ctx.t, { stopLine: phaseQueue(ctx.graph, key), backlog });
+      },
+    },
+  };
+  return { verdict: runStress(s.run, options), trace, storage: () => storage };
+}
+const vehOf = (detail: string) => Number(/: ([\d.]+) veh above ([\d.]+)/.exec(detail)?.[1]);
+const floorOf = (detail: string) => Number(/: [\d.]+ veh above ([\d.]+)/.exec(detail)?.[1]);
+
+test('R2: unit: a stop-line queue counts only above its floor; at the floor the window restarts', () => {
+  const d = new QueueGrowthDetector('unbounded');
+  let failure = null;
+  for (let m = 1; m <= 40 && !failure; m++) failure = d.sample(m * 60, [{ id: 'n:0', queue: 80 + m * 0.5, floor: 80 }]);
+  assert.equal(failure?.kind, 'unbounded');
+  assert.equal(failure?.at, (GROWTH_WINDOW_MIN + 1) * 60, 'above the floor from minute 1, 31 samples');
+  assert.match(failure?.detail ?? '', /^stop-line queue of phase n:0: /);
+  const atFloor = new QueueGrowthDetector('unbounded');
+  for (let m = 1; m <= 120; m++) {
+    assert.equal(atFloor.sample(m * 60, [{ id: 'n:0', queue: m % 20 === 0 ? 80 : 81 + (m % 20) * 0.1, floor: 80 }]), null);
+  }
+  assert.equal(PHASE_FLOOR_SHARE, 0.8);
+});
+
+test('R2: starved corridor phase (no entry backlog) fails as stop-line growth above 80 % of its approach storage', () => {
+  const s = stopLineGrowthScenario();
+  const { verdict: v, trace, storage } = runTracing(s, s.target as string);
   const f = failureOf(v, 'unbounded');
   assert.ok(f, `expected unbounded, got ${kinds(v)}`);
   assert.equal(f.id, s.target);
-  assert.match(f.detail, /phase queue pm-reina:2: .* above 85\.0/);
+  assert.deepEqual(
+    (v.failures ?? []).map((x) => `${x.kind} ${x.id}`),
+    [`unbounded ${s.target}`],
+    'the starved phase is the only failure'
+  );
+  assert.ok(storage() > 0);
+  assert.equal(floorOf(f.detail), Number((PHASE_FLOOR_SHARE * storage()).toFixed(1)), 'floor = 80 % of approach storage');
+  const veh = vehOf(f.detail);
+  assert.ok(veh > PHASE_FLOOR_SHARE * storage() && veh <= storage(), `${veh} within (80 %, 100 %] of ${storage()}`);
+  // The window really grew: 30 min before the failure the stop line was above the floor and lower.
+  const start = trace.get(f.at - GROWTH_WINDOW_MIN * 60);
+  const end = trace.get(f.at);
+  assert.ok(start && end, 'traced');
+  assert.ok(start.stopLine > PHASE_FLOOR_SHARE * storage() && end.stopLine > start.stopLine, JSON.stringify({ start, end }));
+  for (const p of trace.values()) assert.equal(p.backlog, 0, 'no entry backlog at the phase: only the stop line is counted');
   assert.equal(failureOf(healthy(), 'unbounded'), undefined);
+});
+
+test('R2: a phase with a large entry backlog reports its stop-line queue only (≤ storage), never the backlog', () => {
+  const s = phaseGrowthScenario();
+  const { verdict: v, trace, storage } = runTracing(s, s.target as string);
+  const f = failureOf(v, 'unbounded');
+  assert.ok(f, `expected unbounded, got ${kinds(v)}`);
+  assert.equal(f.id, s.target);
+  assert.match(f.detail, /stop-line queue of phase pm-reina:2: 85\.0 veh above 68\.0/);
+  const at = trace.get(f.at);
+  assert.ok(at && at.backlog > 1, `backlog behind the stop line at ${f.at} s: ${at?.backlog}`);
+  assert.ok(vehOf(f.detail) <= storage(), 'stop line alone, capped by storage');
+  assert.ok(Math.abs(vehOf(f.detail) - (at?.stopLine ?? -1)) < 0.06, 'the sample is the stop-line queue');
+  // The backlog is R1's: it fires on the same phase's origin.
+  assert.equal(failureOf(v, 'unbounded-entry')?.id, `local:${s.target}`);
+});
+
+test('R2 passes and R1 fails when only the entry backlog grows (metered gateway origin)', () => {
+  const s = entryBacklogOnlyScenario();
+  const v = run(s);
+  const entry = failureOf(v, 'unbounded-entry');
+  assert.ok(entry, `expected unbounded-entry, got ${kinds(v)}`);
+  assert.equal(entry.id, s.target);
+  assert.equal(failureOf(v, 'unbounded'), undefined, 'the stop line does not grow: R2 does not count the backlog');
+  assert.deepEqual(kinds(v), ['unbounded-entry']);
 });
 
 // ── T9: R3 node gridlock ──
@@ -261,4 +349,82 @@ test('R7: JSON and Markdown reports carry worst entry queue, worst phase queue a
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ── T22: R9 every detector evaluated to the end, every failure reported ──
+
+test('R9: the monitor reports every (detector, element) failure with its time, once per element', () => {
+  const m = new StressMonitor();
+  const totals = { entered: 0, exited: 0, inNetwork: 0 };
+  const phases = [
+    { id: 'a:0', demand: true, green: false, boundSec: 10 },
+    { id: 'b:0', demand: true, green: false, boundSec: 20 },
+  ];
+  for (let t = 1; t <= 40; t++) m.check({ t, totals, links: [], phases });
+  for (let k = 1; k <= 31; k++) {
+    m.check({
+      t: 40 + k,
+      totals,
+      links: [],
+      phases,
+      entries: [
+        { id: 'o1', queue: 100 + k, floor: 50 },
+        { id: 'o2', queue: 200 + k, floor: 50 },
+      ],
+    });
+  }
+  assert.deepEqual(
+    m.failures.map((f) => [f.kind, f.id, f.at]),
+    [
+      ['starvation', 'a:0', 11],
+      ['starvation', 'b:0', 21],
+      ['unbounded-entry', 'o1', 71],
+      ['unbounded-entry', 'o2', 71],
+    ]
+  );
+  assert.equal(m.failure?.id, 'a:0', 'the first failure of the run is kept');
+});
+
+test('R9: a stress run is evaluated to its end by default and reports every failure', () => {
+  const v = runStress({ demand: 2, incidents: 'none', mode: 'manual' }, { durationSec: 120, recoverySec: 60, maxRedWaitSec: -1000 });
+  assert.equal(v.simulatedSec, 180, 'not stopped at the first failure');
+  const ids = (v.failures ?? []).map((f) => f.id);
+  assert.ok(ids.length > 1, `several elements fail: ${ids.length}`);
+  assert.equal(new Set(ids).size, ids.length, 'one entry per element');
+  for (const f of v.failures ?? []) assert.ok(f.id && f.at > 0, 'element and time');
+  const first = runStress({ demand: 2, incidents: 'none', mode: 'manual' }, { durationSec: 120, recoverySec: 60, maxRedWaitSec: -1000, collectAll: false });
+  assert.ok(first.simulatedSec < 180, 'collectAll: false still stops at the first failure');
+});
+
+test('R9: the CLI matrix report lists every failure of every run with element and time', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'stress-r9-'));
+  try {
+    const res = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'scripts/stress.ts', '--runs', '2:none:manual', '--duration', '120', '--recovery', '60', '--max-red-wait', '-1000', '--workers', '1', '--out', out],
+      { cwd: path.resolve(import.meta.dirname, '../..'), encoding: 'utf8', timeout: 60_000 }
+    );
+    assert.equal(res.status, 1, res.stderr || res.stdout);
+    const report = JSON.parse(fs.readFileSync(path.join(out, 'stress-report.json'), 'utf8'));
+    const v = report.runs[0];
+    assert.equal(v.simulatedSec, 180, 'run evaluated to its end');
+    assert.ok(v.failures.length > 1);
+    const md = fs.readFileSync(path.join(out, 'stress-report.md'), 'utf8');
+    assert.match(md, new RegExp(`\\+${v.failures.length - 1} more`));
+    for (const f of v.failures.slice(1)) assert.ok(md.includes(`also ${f.kind} at ${f.at} s (${f.id})`), f.id);
+    assert.ok(md.includes(`starvation at ${v.failures[0].at} s (${v.failures[0].id}): `));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+// ── T22: R10 smoke long enough for growth ──
+
+test('R10: the smoke subset runs ≥ 45 simulated minutes, enough for a growth window to complete and fire', () => {
+  assert.ok(SMOKE_DURATION_SEC >= 45 * 60);
+  assert.ok(SMOKE_DURATION_SEC > (GROWTH_WINDOW_MIN + 1) * 60, 'the 31-sample window fits inside the stress window');
+  const s = entryBacklogOnlyScenario();
+  const v = runStress(s.run, { ...s.options, durationSec: SMOKE_DURATION_SEC });
+  const f = failureOf(v, 'unbounded-entry');
+  assert.ok(f && f.at <= SMOKE_DURATION_SEC, `growth fires within a smoke-length run: ${f?.at}`);
 });

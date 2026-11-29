@@ -210,10 +210,10 @@
       "agent": "typescript-implementer",
       "sprint": "S4",
       "spec_approval": {
-        "spec_digest": "229eb0eeff40810e76451549347e39ddcbc64ae408fe3726ef57bf3b9804e4d0",
-        "task_digest": "a7bdccdc9607e4d1d90499e508df16b7ad7a38376873e2f8c9508d55d7620b99",
+        "spec_digest": "5d6a86409eb7528d155ea7f4a06cffc3feecf3e8c60b830c88a6f8f142c063c6",
+        "task_digest": "0dee8866c899bb87b33826b89d053ab25eeaeb0388ef3b8aee88c3540ef92b87",
         "reviewer": "MarcMassa",
-        "evidence_ref": "Claude Code session 2026-11-28: answers 'FEAT-010 only' and 'Extend detectors' (progress/decisions.md)",
+        "evidence_ref": "Claude Code session 2026-11-29: answer 'Apply fix' approving amended FEAT-011 text (progress/decisions.md)",
         "assurance": "declared-unmanaged-no-roles"
       }
     }

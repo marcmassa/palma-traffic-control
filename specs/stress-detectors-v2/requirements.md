@@ -18,7 +18,7 @@
 
 ### R2 — Unbounded stop-line queue growth
 - **Pattern:** Unwanted
-- IF a phase queue keeps growing for 30 simulated minutes while it holds more than the storage of the phase's approach links, THEN the harness SHALL fail the run as unbounded growth and name the phase.
+- IF a phase's stop-line queue (vehicles queued at the signal, excluding vehicles still waiting in origin entry queues) keeps growing for 30 simulated minutes while it holds more than 80 % of the storage of the phase's approach links, THEN the harness SHALL fail the run as unbounded growth and name the phase.
 
 ### R3 — Per-node gridlock
 - **Pattern:** Unwanted
@@ -44,6 +44,18 @@
 - **Pattern:** Event
 - WHEN the full matrix is run after this change, the implementer SHALL record its verdicts in `progress/impl_stress-detectors-v2.md`, and any failing run SHALL be listed with the detector and the element named.
 
+### R9 — Every detector evaluated to the end
+- **Pattern:** Ubiquitous
+- The full matrix SHALL evaluate every detector over the whole run and SHALL report every detector failure with its element and time, not only the first failure of the run.
+
+### R10 — Smoke runs long enough to detect growth
+- **Pattern:** Ubiquitous
+- The CI smoke subset SHALL run each of its scenarios for at least 45 simulated minutes, so that the 30-minute growth windows of R1 and R2 can complete.
+
+> Amendment 2026-11-29 (human decision, `progress/decisions.md`): R2 reworded to
+> exclude the entry backlog; R9 and R10 added after the independent review
+> (`progress/review_feat010-011.md`, H11-1..H11-3).
+
 ## Open questions
 
 - Q1: The 3× demand runs are expected to fail R1 (entry queues grow without
@@ -58,4 +70,5 @@
 | Unbounded growth watches entry queues | R1, R2 |
 | Gridlock detected per node and district | R3, R4, R5 |
 | Each detector proven to fail and pass on the real network | R6 |
-| Matrix re-run and reported | R7, R8 |
+| Matrix re-run and reported | R7, R8, R9 |
+| CI smoke can detect growth | R10 |

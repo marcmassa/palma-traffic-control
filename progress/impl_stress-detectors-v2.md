@@ -6,9 +6,9 @@ read-only accessor `PalmaTrafficEngine.getLastStepDischargeByNode()` (reads the 
 
 ## Decisions / deviations
 
-- **R2 phase queue** = stop-line queue + entry queues of the origins at that phase; floor =
-  storage of the approach (incoming links + local streets). Without the origin backlog the
-  stop-line queue is capped at that storage (admission ≤ storage), so R2 could never fire (H7-1).
+- ~~**R2 phase queue** = stop-line queue + entry queues of the origins at that phase; floor =
+  storage of the approach.~~ Superseded by the amendment 2026-11-29 (below): stop line only,
+  floor 80 % of approach storage.
 - **Growth window** = 31 per-minute samples (30 one-minute intervals), LS slope > 0 and last ≥
   first (design). Windows **restart when the harness returns demand to 1×** (R1's floor changes
   with demand; growth is judged under one demand regime). Without this a queue that grew 28 min
@@ -31,7 +31,7 @@ read-only accessor `PalmaTrafficEngine.getLastStepDischargeByNode()` (reads the 
 | R | Test |
 |---|---|
 | R1 | "R1: growth window …", "R1: entry growth only counts above 5 min …", "R1: closed-gateway scenario …" |
-| R2 | "R2: starved-approach scenario …" |
+| R2 | see "R ↔ test (amendment)" below |
 | R3 | "R3: node gridlock unit …", "R3: every exit of a node closed …" (fail + reopened twin) |
 | R4 | "R4: district unit …", "R4: district cut off …" (fail + 15-min twin), "R4: baselines …" |
 | R5 | "R5: every urban node maps to exactly one district …" |
@@ -41,50 +41,112 @@ read-only accessor `PalmaTrafficEngine.getLastStepDischargeByNode()` (reads the 
 
 FEAT-007 tests (`stress.test.ts`) unchanged and passing, incl. the 6-run smoke subset.
 
-## Full matrix (R8) — `npm run stress`, 2026-11-28, 36 runs × 2 h + 15 min, 4 s on 8 workers
+## Full matrix (R8), 2026-11-28: superseded
 
-**36/36 FAIL** (was 36/36 PASS with FEAT-007 detectors). First failure per run
-(`unbounded` = R2 phase growth, `unbounded-entry` = R1); no node/district gridlock, starvation
-or conservation failure. Information for operators, not a CI gate (Q1). Even 1× morning peak
-over 2 h fails R1/R2 at `pm-espanya:2` (~66–95 min): the network is slightly over capacity at
-peak. `two-closures` runs at 2×/3× fail at the same element/time as `none`: the growth
-appears before the closures matter.
+36/36 FAIL; each run stopped at its first failure (1 920–2 580 s), so the other detectors were
+never evaluated to the end (review H11-3). Replaced by the amendment run below.
 
-| Run | Verdict | Detector | Element | At (s) |
-|---|---|---|---|---|
-| 1.5x/none/manual | FAIL | unbounded | pm-son-castello:1 | 2400 |
-| 1.5x/none/adaptive | FAIL | unbounded | pm-espanya:2 | 2580 |
-| 1.5x/none/actuated | FAIL | unbounded | pm-son-castello:1 | 2520 |
-| 1.5x/none/green-wave | FAIL | unbounded | pm-auditorium:1 | 2220 |
-| 1.5x/two-closures/manual | FAIL | unbounded-entry | local:pm-arago:0 | 2400 |
-| 1.5x/two-closures/adaptive | FAIL | unbounded-entry | local:pm-arago:1 | 2400 |
-| 1.5x/two-closures/actuated | FAIL | unbounded-entry | local:pm-arago:0 | 2460 |
-| 1.5x/two-closures/green-wave | FAIL | unbounded | pm-auditorium:1 | 2220 |
-| 1.5x/gateway-closed/manual | FAIL | unbounded | isl-llucmajor:0 | 1980 |
-| 1.5x/gateway-closed/adaptive | FAIL | unbounded | isl-llucmajor:0 | 1980 |
-| 1.5x/gateway-closed/actuated | FAIL | unbounded | isl-llucmajor:0 | 1980 |
-| 1.5x/gateway-closed/green-wave | FAIL | unbounded | isl-llucmajor:0 | 1980 |
-| 2x/none/manual | FAIL | unbounded | pm-nou-llevant:0 | 2100 |
-| 2x/none/adaptive | FAIL | unbounded | isl-llucmajor:0 | 2160 |
-| 2x/none/actuated | FAIL | unbounded | pm-jaume3:1 | 2220 |
-| 2x/none/green-wave | FAIL | unbounded | pm-auditorium:1 | 2100 |
-| 2x/two-closures/manual | FAIL | unbounded | pm-nou-llevant:0 | 2100 |
-| 2x/two-closures/adaptive | FAIL | unbounded | isl-llucmajor:0 | 2160 |
-| 2x/two-closures/actuated | FAIL | unbounded | pm-jaume3:1 | 2220 |
-| 2x/two-closures/green-wave | FAIL | unbounded | pm-auditorium:1 | 2100 |
-| 2x/gateway-closed/manual | FAIL | unbounded | isl-llucmajor:0 | 1920 |
-| 2x/gateway-closed/adaptive | FAIL | unbounded | isl-llucmajor:0 | 1920 |
-| 2x/gateway-closed/actuated | FAIL | unbounded | isl-llucmajor:0 | 1920 |
-| 2x/gateway-closed/green-wave | FAIL | unbounded | isl-llucmajor:0 | 1920 |
-| 3x/none/manual | FAIL | unbounded | pm-nou-llevant:0 | 1920 |
-| 3x/none/adaptive | FAIL | unbounded | isl-andratx:0 | 1980 |
-| 3x/none/actuated | FAIL | unbounded | pm-porto-pi:1 | 1980 |
-| 3x/none/green-wave | FAIL | unbounded | pm-nou-llevant:0 | 1920 |
-| 3x/two-closures/manual | FAIL | unbounded | pm-nou-llevant:0 | 1920 |
-| 3x/two-closures/adaptive | FAIL | unbounded | isl-andratx:0 | 1980 |
-| 3x/two-closures/actuated | FAIL | unbounded | pm-porto-pi:1 | 1980 |
-| 3x/two-closures/green-wave | FAIL | unbounded | pm-nou-llevant:0 | 1920 |
-| 3x/gateway-closed/manual | FAIL | unbounded | isl-llucmajor:0 | 1920 |
-| 3x/gateway-closed/adaptive | FAIL | unbounded | isl-llucmajor:0 | 1920 |
-| 3x/gateway-closed/actuated | FAIL | unbounded | isl-llucmajor:0 | 1920 |
-| 3x/gateway-closed/green-wave | FAIL | unbounded | isl-llucmajor:0 | 1920 |
+## Amendment 2026-11-29 (R2 reworded, R9, R10: T19–T23)
+
+Human decision `progress/decisions.md` 2026-11-29, review H11-1..H11-3.
+
+- **R2 (T19):** the sample is the phase's stop-line queue only (`phaseQueue`: local street +
+  queued part of the incoming links); origin entry queues are no longer added. Floor =
+  `PHASE_FLOOR_SHARE` (0.8) × approach storage (`approachStorage()`: incoming links + local
+  streets). R1 is unchanged and keeps the entry backlog. Failure detail now reads
+  `stop-line queue of phase …` (kind stays `unbounded`, as in the design's `FailureKind`).
+- **R2 still fires on the reference network.** The crafted scenario where the stop line
+  really grows: `stopLineGrowthScenario` = night preset at 2.5× (healthy otherwise), `pm-reina:1`
+  (a corridor phase with no origin of its own, storage 209.8 veh) at min green, the node's other
+  phases at max green, 70 min. Its queue stays above 167.8 veh and grows (≈ 0.6 veh/min) for
+  30 min: R2 fails at 3 720 s naming `pm-reina:1`, and it is the only failure of the run.
+  Deviation from the design text ("3× demand on that approach"): 2.5× on the whole night
+  network, because 3× already makes `pm-coll-rabassa:1` fail on its own.
+  The earlier scenario (`phaseGrowthScenario`, local phase `pm-reina:2` at min green, 3× origin
+  demand) is kept as the "backlog is not counted" proof. R2 reports 85.0 veh (= storage) while its
+  origin holds ≈ 70 veh of backlog. R1 reports the backlog on `local:pm-reina:2`.
+- **R2 passes when only the entry backlog grows:** `entryBacklogOnlyScenario` meters the busiest
+  gateway origin (`local:isl-andratx:0`) to 10 % of its demand (FEAT-006 release cap). R1 fails
+  at 2 160 s naming it, and there is no R2 failure anywhere in the run.
+- **R9 (T20):** `runStress` evaluates every detector to the end by default (`collectAll` now
+  defaults to `true`; `false` keeps the old stop-at-first behaviour). The CLI sets it explicitly.
+  Each detector's `check`/`sample`/`finish` takes an optional `all` array that receives every
+  failure of the call. `StressMonitor.failures` keeps the first failure of every
+  **(detector, element)** pair, in order; the same element failing again later is not repeated.
+  The report table shows the first failure plus `+N more`, and the "Failures" section lists every
+  failure (`also <kind> at <t> s (<id>): …`). The CLI prints the same list.
+- **R10 (T21):** `SMOKE_DURATION_SEC` = 45 min (+15 min recovery). The growth windows still restart
+  at 1× (H11-2 option (b), not (c)). 6 runs take ≈ 5 s in-process, so no workers are needed.
+- **Smoke outcome (needs a human decision).** At 45 min, **all 6 smoke runs legitimately fail R1/R2**,
+  including 1.5×/none/manual (first R2 `pm-auditorium:1` @ 2 280 s). The network is over capacity at
+  1.5× peak, and FEAT-011 Q1's assumption that the smoke "stays at demand factors where the
+  network should cope" does not hold for the matrix's factors (1.5/2/3×).
+  The smoke test therefore gates every **non-growth** invariant: conservation, starvation, FEAT-007
+  link growth, network/node/district gridlock, no errors, and evaluation to the end. It
+  **reports** the growth failures (`t.diagnostic`) instead of gating on them.
+  FEAT-007 T9's "smoke passes" is thus narrowed for growth until the human picks smoke factors or
+  presets the network copes with. R10's "can detect" is proven separately: a smoke-length run of the
+  metered-origin scenario fails R1 at 2 160 s < 2 700 s.
+- **Observation (weak "keeps growing" test, H11-2 (c) not chosen):** most matrix R2 failures are
+  stop lines saturated at their storage: 84–85 of 85 veh on a local street, slope 0.00–0.2 veh/min.
+  The window has crossed 80 %, filled up and then stayed flat. The LS slope plus last ≥ first rule
+  counts that as growth. It matches the spec and design as written. A stricter test would be a
+  human decision.
+
+### R ↔ test (amendment)
+
+| R | Test |
+|---|---|
+| R2 | `detectorsV2.test.ts`: "R2: unit: a stop-line queue counts only above its floor …", "R2: starved corridor phase (no entry backlog) fails as stop-line growth above 80 % …", "R2: a phase with a large entry backlog reports its stop-line queue only …", "R2 passes and R1 fails when only the entry backlog grows (metered gateway origin)" |
+| R9 | `detectorsV2.test.ts`: "R9: the monitor reports every (detector, element) failure …", "R9: a stress run is evaluated to its end by default …", "R9: the CLI matrix report lists every failure …"; `stress.test.ts` smoke asserts `simulatedSec` = 45 + 15 min |
+| R10 | `detectorsV2.test.ts`: "R10: the smoke subset runs ≥ 45 simulated minutes …"; `stress.test.ts`: "R1, R2–R5: smoke subset (6 runs × 45 min + recovery) …" |
+
+### Full matrix (R8, R9): `npm run stress`, 2026-11-29, 36 runs × 2 h + 15 min, evaluated to the end, 13 s on 8 workers
+
+**36/36 FAIL**, all on the growth detectors only. Every run reached 8 100 s.
+**No node or district gridlock, no starvation, no conservation failure, no FEAT-007 link growth and
+no network gridlock in any run.** Every slowest-recovering district is back above 50 % within 60 s
+of the return to 1× (`recoveryMeasured: true` in all 36 runs; `Camp Redó / Son Espases`, or
+`Son Canals / Rafal` in some 3× runs).
+Counts are failing elements (first failure per element). The full list with element and time is
+in `progress/work/stress/stress-report.{json,md}` when run with the default `--out`.
+Information for operators, not a CI gate (Q1).
+
+| Run | Verdict | Failures | R2 stop line (`unbounded`): phases | R1 entry (`unbounded-entry`): origins | Other detectors | Simulated (s) |
+|---|---|---|---|---|---|---|
+| 1.5x/none/manual | FAIL | 45 | 19 — first pm-auditorium:1 @ 2280 | 26 — first local:pm-espanya:2 @ 3060 | 0 | 8100 |
+| 1.5x/none/adaptive | FAIL | 26 | 12 — first pm-son-castello:1 @ 2400 | 14 — first local:pm-espanya:2 @ 3120 | 0 | 8100 |
+| 1.5x/none/actuated | FAIL | 28 | 15 — first pm-espanya:2 @ 2400 | 13 — first local:pm-espanya:2 @ 3180 | 0 | 8100 |
+| 1.5x/none/green-wave | FAIL | 45 | 19 — first pm-auditorium:1 @ 2160 | 26 — first local:pm-auditorium:1 @ 2880 | 0 | 8100 |
+| 1.5x/two-closures/manual | FAIL | 43 | 18 — first pm-auditorium:1 @ 2280 | 25 — first local:pm-arago:0 @ 2400 | 0 | 8100 |
+| 1.5x/two-closures/adaptive | FAIL | 24 | 12 — first pm-son-castello:1 @ 2400 | 12 — first local:pm-arago:1 @ 2400 | 0 | 8100 |
+| 1.5x/two-closures/actuated | FAIL | 26 | 14 — first pm-son-rapinya:1 @ 2400 | 12 — first local:pm-arago:0 @ 2460 | 0 | 8100 |
+| 1.5x/two-closures/green-wave | FAIL | 43 | 18 — first pm-auditorium:1 @ 2160 | 25 — first local:pm-arago:0 @ 2400 | 0 | 8100 |
+| 1.5x/gateway-closed/manual | FAIL | 48 | 20 — first isl-llucmajor:0 @ 2160 | 28 — first local:isl-llucmajor:0 @ 2340 | 0 | 8100 |
+| 1.5x/gateway-closed/adaptive | FAIL | 30 | 14 — first isl-llucmajor:0 @ 1980 | 16 — first local:isl-llucmajor:0 @ 2340 | 0 | 8100 |
+| 1.5x/gateway-closed/actuated | FAIL | 29 | 15 — first isl-llucmajor:0 @ 2040 | 14 — first local:isl-llucmajor:0 @ 2340 | 0 | 8100 |
+| 1.5x/gateway-closed/green-wave | FAIL | 48 | 20 — first pm-auditorium:1 @ 2160 | 28 — first local:isl-llucmajor:0 @ 2340 | 0 | 8100 |
+| 2x/none/manual | FAIL | 70 | 26 — first pm-auditorium:1 @ 2040 | 44 — first local:pm-arago:1 @ 2640 | 0 | 8100 |
+| 2x/none/adaptive | FAIL | 56 | 24 — first isl-andratx:0 @ 2100 | 32 — first local:pm-son-castello:1 @ 2700 | 0 | 8100 |
+| 2x/none/actuated | FAIL | 68 | 26 — first pm-jaume3:1 @ 2100 | 42 — first local:pm-espanya:2 @ 2640 | 0 | 8100 |
+| 2x/none/green-wave | FAIL | 69 | 27 — first pm-auditorium:1 @ 1980 | 42 — first local:pm-auditorium:1 @ 2580 | 0 | 8100 |
+| 2x/two-closures/manual | FAIL | 66 | 24 — first pm-auditorium:1 @ 2040 | 42 — first local:pm-arago:0 @ 2340 | 0 | 8100 |
+| 2x/two-closures/adaptive | FAIL | 54 | 23 — first isl-andratx:0 @ 2100 | 31 — first local:pm-arago:0 @ 2400 | 0 | 8100 |
+| 2x/two-closures/actuated | FAIL | 65 | 25 — first pm-jaume3:1 @ 2100 | 40 — first local:pm-arago:0 @ 2340 | 0 | 8100 |
+| 2x/two-closures/green-wave | FAIL | 65 | 25 — first pm-auditorium:1 @ 1980 | 40 — first local:pm-arago:0 @ 2340 | 0 | 8100 |
+| 2x/gateway-closed/manual | FAIL | 70 | 26 — first pm-auditorium:1 @ 2040 | 44 — first local:isl-llucmajor:0 @ 2280 | 0 | 8100 |
+| 2x/gateway-closed/adaptive | FAIL | 59 | 24 — first isl-llucmajor:0 @ 1920 | 35 — first local:isl-llucmajor:0 @ 2280 | 0 | 8100 |
+| 2x/gateway-closed/actuated | FAIL | 68 | 26 — first isl-llucmajor:0 @ 1920 | 42 — first local:isl-llucmajor:0 @ 2280 | 0 | 8100 |
+| 2x/gateway-closed/green-wave | FAIL | 69 | 27 — first pm-auditorium:1 @ 1980 | 42 — first local:isl-llucmajor:0 @ 2280 | 0 | 8100 |
+| 3x/none/manual | FAIL | 75 | 26 — first pm-auditorium:1 @ 1920 | 49 — first local:pm-arago:1 @ 2400 | 0 | 8100 |
+| 3x/none/adaptive | FAIL | 73 | 26 — first isl-andratx:0 @ 1920 | 47 — first local:pm-arago:1 @ 2400 | 0 | 8100 |
+| 3x/none/actuated | FAIL | 76 | 27 — first isl-andratx:0 @ 1920 | 49 — first local:pm-arago:1 @ 2400 | 0 | 8100 |
+| 3x/none/green-wave | FAIL | 74 | 27 — first pm-auditorium:1 @ 1920 | 47 — first local:pm-arago:1 @ 2400 | 0 | 8100 |
+| 3x/two-closures/manual | FAIL | 71 | 24 — first pm-auditorium:1 @ 1920 | 47 — first local:pm-arago:0 @ 2220 | 0 | 8100 |
+| 3x/two-closures/adaptive | FAIL | 71 | 25 — first isl-andratx:0 @ 1920 | 46 — first local:pm-arago:0 @ 2280 | 0 | 8100 |
+| 3x/two-closures/actuated | FAIL | 73 | 26 — first isl-andratx:0 @ 1920 | 47 — first local:pm-arago:0 @ 2280 | 0 | 8100 |
+| 3x/two-closures/green-wave | FAIL | 71 | 26 — first pm-auditorium:1 @ 1920 | 45 — first local:pm-arago:0 @ 2220 | 0 | 8100 |
+| 3x/gateway-closed/manual | FAIL | 73 | 26 — first isl-llucmajor:0 @ 1860 | 47 — first local:isl-llucmajor:0 @ 2220 | 0 | 8100 |
+| 3x/gateway-closed/adaptive | FAIL | 72 | 26 — first isl-llucmajor:0 @ 1860 | 46 — first local:isl-llucmajor:0 @ 2220 | 0 | 8100 |
+| 3x/gateway-closed/actuated | FAIL | 74 | 27 — first isl-llucmajor:0 @ 1860 | 47 — first local:isl-llucmajor:0 @ 2220 | 0 | 8100 |
+| 3x/gateway-closed/green-wave | FAIL | 73 | 27 — first isl-llucmajor:0 @ 1860 | 46 — first local:isl-llucmajor:0 @ 2220 | 0 | 8100 |

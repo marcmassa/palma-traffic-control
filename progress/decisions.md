@@ -16,3 +16,14 @@ Append-only log of architectural decisions.
   feature FEAT-011, instead of editing the closed FEAT-007 spec.
 - **Interim control guard** (`CONTROL_TOKEN`, Google sync cooldown) stays until FEAT-010 R16/R17
   replace it.
+
+## 2026-11-29 — Decisions after the FEAT-010/011 review (MarcMassa)
+
+- **Audit (FEAT-010 H10-2/H10-3):** export the chain head hash with the 5-minute log export so
+  tail deletion is detectable; keep denied attempts in their own capped buffer so they never
+  evict real control records.
+- **Stress detectors (FEAT-011 H11-1..3):** amend FEAT-011 — R2 watches only the stop-line
+  queue with its own threshold (entry backlog stays with R1); CI smoke runs last 45 min; the
+  matrix evaluates every detector to the end of each run. Spec text amended and re-approved.
+- **FEAT-009:** not approved for now.
+- **Pull request:** open one from `feat/live-traffic-deploy-roadmap` into `main` (not merged by Claude).

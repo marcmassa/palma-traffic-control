@@ -116,10 +116,71 @@ export function entryGrowthScenario(): CraftedScenario {
 }
 
 /**
- * R2 — phase-queue growth (design: "force a phase's green to its minimum with 3×
- * demand on that approach"): a local-street phase of an urban node (approach
- * storage = its local streets only) gets its minimum green, the node's other
- * phases their maximum, and its origin 3× demand.
+ * R1 only, R2 passes (FEAT-011 amendment, T22): the entry backlog grows while
+ * the stop line does not. The busiest gateway origin is metered (FEAT-006
+ * release cap) to 10 % of its demand, so vehicles pile up outside the network
+ * and its stop line downstream gets less traffic, not more. R1 must fire naming
+ * the origin; R2 (stop line only) must not fire anywhere.
+ */
+export function entryBacklogOnlyScenario(): CraftedScenario {
+  const graph = referenceGraph();
+  const origin = [...graph.origins.values()]
+    .filter((o) => graph.nodes.get(o.nodeId)?.kind === 'island-gateway')
+    .sort((a, b) => b.vehPerHour - a.vehPerHour || a.id.localeCompare(b.id))[0];
+  return scenario(`entry backlog only: ${origin.id} metered to 10 %`, {
+    detector: 'unbounded-entry',
+    target: origin.id,
+    durationSec: GROWTH_RUN_SEC,
+    hooks: {
+      setup: (ctx) => {
+        const o = ctx.graph.origins.get(origin.id);
+        if (!o) throw new Error(`scenario origin ${origin.id} missing`);
+        ctx.engine.setMetering(origin.id, (o.vehPerHour * ctx.engine.getDemandMultiplier(o.id) * 0.1) / 60);
+      },
+    },
+  });
+}
+
+/** Demand factor of the stop-line growth scenario: the night network copes with it untouched. */
+export const STOP_LINE_DEMAND = 2.5;
+
+/**
+ * R2 — stop-line growth (FEAT-011 amendment; design: "force a phase's green to
+ * its minimum" with more demand on that approach): a corridor phase with no
+ * origin of its own (so no entry backlog can be counted) gets its minimum
+ * green, the node's other phases their maximum, and the night network
+ * 2.5× demand. Its approach links have storage headroom, so the stop-line
+ * queue keeps growing above 80 % of that storage for 30 min.
+ */
+export function stopLineGrowthScenario(nodeId = 'pm-reina', phaseIndex = 1): CraftedScenario {
+  const key = phaseKey(nodeId, phaseIndex);
+  return scenario(`stop-line growth: ${key} at min green, night ${STOP_LINE_DEMAND}×`, {
+    detector: 'unbounded',
+    target: key,
+    durationSec: 4200,
+    demandFactor: STOP_LINE_DEMAND,
+    hooks: { setup: (ctx) => starvePhase(ctx, nodeId, phaseIndex) },
+  });
+}
+
+/** Minimum green for one phase of a node, maximum for its other phases. */
+function starvePhase(ctx: StressHookContext, nodeId: string, phaseIndex: number): void {
+  const node = ctx.graph.nodes.get(nodeId);
+  if (!node) throw new Error(`scenario node ${nodeId} missing`);
+  const phaseDurations: Record<string, number> = {};
+  node.phases.forEach((p, i) => {
+    phaseDurations[p.id] = i === phaseIndex ? p.minGreenSeconds : p.maxGreenSeconds;
+  });
+  ctx.engine.updateIntersectionTiming(nodeId, { phaseDurations });
+}
+
+/**
+ * R2 with a large entry backlog at the same phase (design: "force a phase's
+ * green to its minimum with 3× demand on that approach"): a local-street phase
+ * (approach storage = its local streets only) gets its minimum green, the
+ * node's other phases their maximum, and its origin 3× demand. The stop line
+ * fills its storage and the origin's backlog grows behind it; R2 must report the
+ * stop-line queue alone (≤ storage), R1 the backlog.
  */
 export function phaseGrowthScenario(nodeId = 'pm-reina', phaseIndex = 2): CraftedScenario {
   const key = phaseKey(nodeId, phaseIndex);
@@ -129,13 +190,7 @@ export function phaseGrowthScenario(nodeId = 'pm-reina', phaseIndex = 2): Crafte
     durationSec: GROWTH_RUN_SEC,
     hooks: {
       setup: (ctx) => {
-        const node = ctx.graph.nodes.get(nodeId);
-        if (!node) throw new Error(`scenario node ${nodeId} missing`);
-        const phaseDurations: Record<string, number> = {};
-        node.phases.forEach((p, i) => {
-          phaseDurations[p.id] = i === phaseIndex ? p.minGreenSeconds : p.maxGreenSeconds;
-        });
-        ctx.engine.updateIntersectionTiming(nodeId, { phaseDurations });
+        starvePhase(ctx, nodeId, phaseIndex);
         for (const o of ctx.graph.origins.values()) {
           if (o.nodeId === nodeId && o.phaseIndex === phaseIndex) o.vehPerHour *= 3;
         }

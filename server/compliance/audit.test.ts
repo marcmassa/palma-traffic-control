@@ -141,3 +141,109 @@ test('D10-1/R5: file-mode retention refuses to re-hash a broken chain (it would 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('H10-2/R5: removing the last records of the file is reported after a reload, against the exported head', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxffic-audit-'));
+  const file = path.join(dir, 'audit.jsonl');
+  try {
+    const log = new AuditLog({ filePath: file });
+    for (let i = 1; i <= 4; i++) log.append(rec(i));
+    const lines: string[] = [];
+    const head = log.exportToLog((l) => lines.push(l));
+    assert.equal(head?.seq, 4);
+    const headLine = lines.find((l) => l.startsWith('[audit-head] '));
+    assert.ok(headLine, 'the export logs the head');
+    const logged = JSON.parse(headLine.slice('[audit-head] '.length));
+    assert.deepEqual(Object.keys(logged).sort(), ['atIso', 'hash', 'seq']);
+    assert.equal(logged.hash, log.list().at(-1)?.hash);
+    assert.ok(!lines.some((l) => l.startsWith('[audit] ')), 'file mode does not copy the records to the log');
+    assert.deepEqual(JSON.parse(fs.readFileSync(`${file}.head.json`, 'utf8')), logged, 'head kept in the side file');
+
+    // Truncate the last two records: the remaining chain is still internally valid.
+    const kept = fs.readFileSync(file, 'utf8').trim().split('\n').slice(0, 2);
+    fs.writeFileSync(file, `${kept.join('\n')}\n`);
+    const reloaded = new AuditLog({ filePath: file });
+    assert.deepEqual(reloaded.verify(), { ok: false, brokenAt: 3 }, 'side-file head');
+    fs.rmSync(`${file}.head.json`);
+    const noSideFile = new AuditLog({ filePath: file });
+    assert.deepEqual(noSideFile.verify(), { ok: true }, 'the chain alone cannot see it');
+    assert.deepEqual(noSideFile.verifyAgainstHead(logged), { ok: false, brokenAt: 3 }, 'head from the log');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('H10-2/R5: a tail truncated and re-written with a recomputed chain is reported at the head seq', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxffic-audit-'));
+  const file = path.join(dir, 'audit.jsonl');
+  try {
+    const log = new AuditLog({ filePath: file });
+    for (let i = 1; i <= 4; i++) log.append(rec(i));
+    const head = log.exportToLog(() => {})!;
+    const kept = fs.readFileSync(file, 'utf8').trim().split('\n').slice(0, 2);
+    fs.writeFileSync(file, `${kept.join('\n')}\n`);
+    // The attacker also removes the side file and re-appends two other records: a valid chain.
+    fs.rmSync(`${file}.head.json`);
+    const attacker = new AuditLog({ filePath: file });
+    attacker.append(rec(30));
+    attacker.append(rec(40));
+    const reloaded = new AuditLog({ filePath: file });
+    assert.deepEqual(reloaded.verify(), { ok: true }, 'internally valid');
+    assert.deepEqual(reloaded.verifyAgainstHead(head), { ok: false, brokenAt: 4 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('H10-2: memory mode exports new records and the head; a removed tail is reported; retention keeps it verifying', () => {
+  const log = new AuditLog();
+  log.append(rec(1, '2023-05-01T10:00:00.000Z'));
+  log.append(rec(2, '2026-11-01T10:00:00.000Z'));
+  const lines: string[] = [];
+  const head = log.exportToLog((l) => lines.push(l))!;
+  assert.deepEqual(
+    lines.map((l) => l.split(' ')[0]),
+    ['[audit]', '[audit]', '[audit-head]']
+  );
+  assert.equal(log.exportToLog((l) => lines.push(l)), null, 'nothing new: no second head line');
+  assert.equal(lines.length, 3);
+
+  log.append(rec(3, '2026-11-02T10:00:00.000Z'));
+  lines.length = 0;
+  log.exportToLog((l) => lines.push(l));
+  assert.deepEqual(lines.map((l) => l.split(' ')[0]), ['[audit]', '[audit-head]'], 'only the new record');
+
+  // Retention re-hashes the chain behind the exported head: still verifies, also against the older head.
+  assert.equal(log.applyRetention(new Date('2026-11-28T00:00:00Z'), 2), 1);
+  assert.deepEqual(log.verify(), { ok: true });
+  assert.deepEqual(log.verifyAgainstHead(head), { ok: true });
+
+  const records = (log as unknown as { records: unknown[] }).records;
+  records.splice(-2, 2);
+  assert.deepEqual(log.verify(), { ok: false, brokenAt: 3 });
+});
+
+test('H10-3: denied attempts use their own capped chain and never evict control records', () => {
+  const log = new AuditLog({ maxRecords: 3, maxDenials: 5 });
+  log.append(rec(1));
+  log.append(rec(2));
+  for (let i = 0; i < 20; i++) {
+    log.appendDenial({
+      atIso: '2026-11-29T10:00:00.000Z',
+      actor: { kind: 'anonymous' },
+      action: 'denied',
+      params: { method: 'POST', path: '/api/mode', status: 401 },
+      previous: null,
+      reason: 'Credencial ausente o inválida',
+    });
+  }
+  assert.deepEqual(log.list().map((r) => r.seq), [1, 2], 'control records kept');
+  assert.equal(log.denials?.size, 5, 'denials capped');
+  assert.equal(log.denials?.headSeq, 20, 'the denial chain counts every denial');
+  assert.ok(log.denials?.list().every((r) => r.action === 'denied'));
+  assert.deepEqual(log.verify(), { ok: true });
+  assert.deepEqual(log.denials?.verify(), { ok: true });
+  const lines: string[] = [];
+  log.exportToLog((l) => lines.push(l));
+  assert.ok(lines.some((l) => l.startsWith('[audit:denied-head] ')), 'the denial chain head is exported too');
+});

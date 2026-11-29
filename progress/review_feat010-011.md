@@ -2,7 +2,8 @@
 
 > **Fixes applied (2026-11-29, typescript-implementer):** D10-1, D10-2 (conservative reading of H10-1), D10-3 and D10-4 are fixed. So are the CSP `connect-src data: blob:` note and the weak R4 coverage: every registered control endpoint is now tested, and so is the ticker's `gateway.run` path. Each fix has a test.
 > See "Post-review fixes" in `progress/impl_legal-compliance.md`. `npm test` 359/359, `npm run typecheck`, `npm run build` and `./check.sh --quiet` pass.
-> H10-2 and H10-3 still need a human decision. No status was changed; re-review pending.
+> **H10-2 / H10-3 (human decision 2026-11-29, typescript-implementer):** H10-2 is fixed. The 5-minute export logs the chain head `{seq, hash, atIso}` (file mode also keeps it in `<file>.head.json`), and `verify()`/`verifyAgainstHead()` report a truncated tail. H10-3 is fixed. Denied attempts go to a separate, capped and hash-chained `audit.denials` trail and never evict control records from `/api/audit`. Each has a test.
+> `npm test` 364 tests: the only failure is FEAT-011 R2 "starved-approach…", in another agent's in-progress `server/stress/**` edits. `npm run typecheck` and `npm run build` pass. No status was changed; re-review pending.
 
 Date: 2026-11-29. Reviewer role: `architect-qa`, working independently. I did not write any of this code.
 Scope: legal-compliance (010) and stress-detectors-v2 (011), both self-closed as `done` at a34af7d.

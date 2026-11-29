@@ -23,6 +23,14 @@
 - [x] **T13** — Report files contain the new fields _(R7)_
 - [x] **T14** — Run `npm run stress`; record verdicts in `progress/impl_stress-detectors-v2.md` _(R8)_
 
+## Amendment 2026-11-29
+
+- [x] **T19** — R2 tracks the stop-line queue only, floor 80 % of approach-link storage; R1 keeps the entry backlog _(R1, R2)_
+- [x] **T20** — Matrix and CLI evaluate every detector to the end of each run and report all failures _(R9)_
+- [x] **T21** — CI smoke subset runs 45 simulated minutes per scenario _(R10)_
+- [x] **T22** — Tests: R2 fails on stop-line growth without counting backlog and passes when only the entry backlog grows; all-failures report; smoke duration ≥ 45 min _(R2, R9, R10)_
+- [x] **T23** — Re-run `npm run stress`, update verdicts in `progress/impl_stress-detectors-v2.md` _(R8, R9)_
+
 ## Closure
 
 - [x] **T15** — Document traceability `R<n> ↔ test` in `progress/impl_stress-detectors-v2.md`

@@ -1,8 +1,9 @@
 /**
  * Online invariant detectors of the stress harness (FEAT-007 R2–R5, FEAT-011
  * R1–R4). Each one consumes one sample per simulated tick (growth detectors: per
- * simulated minute) and reports the first failure; they keep only the state they
- * need, so a 2 h run stays cheap.
+ * simulated minute) and returns the first failure of that call; an optional `all`
+ * array receives every failure of the call (FEAT-011 R9). They keep only the
+ * state they need, so a 2 h run stays cheap.
  */
 
 /** Conservation tolerance per tick, in vehicles (R2). */
@@ -18,6 +19,8 @@ export const GRIDLOCK_RECOVERY_SEC = 15 * 60;
 export const GROWTH_WINDOW_MIN = 30;
 /** FEAT-011 R1: an entry queue counts only while it holds more than this much of its origin's demand. */
 export const ENTRY_FLOOR_SEC = 5 * 60;
+/** FEAT-011 R2: a stop-line queue counts only while it holds more than this share of its approach storage. */
+export const PHASE_FLOOR_SHARE = 0.8;
 /** FEAT-011 R3: zero discharge this long with queued vehicles is a node gridlock. */
 export const NODE_ZERO_SEC = 5 * 60;
 /** FEAT-011 R4: district discharge below `DISTRICT_LOW_SHARE` of its baseline this long is a district gridlock. */
@@ -87,7 +90,8 @@ export class UnboundedGrowthDetector {
 
   constructor(private readonly windowSec = UNBOUNDED_WINDOW_SEC) {}
 
-  check(t: number, samples: Iterable<QueueSample>): StressFailure | null {
+  check(t: number, samples: Iterable<QueueSample>, all?: StressFailure[]): StressFailure | null {
+    let failure: StressFailure | null = null;
     for (const s of samples) {
       if (!(s.queue > s.storage)) {
         this.runs.delete(s.id);
@@ -103,15 +107,18 @@ export class UnboundedGrowthDetector {
       while (run.length > 1 && run[1].t <= t - this.windowSec) run.shift();
       const first = run[0];
       if (first.t <= t - this.windowSec && s.queue > first.queue) {
-        return {
+        const f: StressFailure = {
           kind: 'unbounded',
           at: t,
           id: s.id,
           detail: `${s.id}: ${s.queue.toFixed(1)} veh above storage ${s.storage.toFixed(1)}, growing for ${t - first.t} s`,
         };
+        failure ??= f;
+        if (!all) break;
+        all.push(f);
       }
     }
-    return null;
+    return failure;
   }
 }
 
@@ -131,7 +138,7 @@ export class StarvationDetector {
   /** Longest red wait with demand seen so far, in seconds. */
   worstRedWaitSec = 0;
 
-  check(t: number, samples: Iterable<PhaseSample>): StressFailure | null {
+  check(t: number, samples: Iterable<PhaseSample>, all?: StressFailure[]): StressFailure | null {
     let failure: StressFailure | null = null;
     for (const s of samples) {
       if (s.green || !s.demand) {
@@ -146,13 +153,15 @@ export class StarvationDetector {
       }
       const waited = t - since;
       if (waited > this.worstRedWaitSec) this.worstRedWaitSec = waited;
-      if (!failure && waited > s.boundSec) {
-        failure = {
+      if ((all || !failure) && waited > s.boundSec) {
+        const f: StressFailure = {
           kind: 'starvation',
           at: t,
           id: s.id,
           detail: `${s.id} waited ${waited} s with demand (bound ${s.boundSec} s)`,
         };
+        failure ??= f;
+        all?.push(f);
       }
     }
     return failure;
@@ -264,13 +273,13 @@ export class GrowthWindow {
 export interface GrowthSample {
   id: string;
   queue: number;
-  /** R1: 5 min of the origin's demand; R2: storage of the phase's approach. */
+  /** R1: 5 min of the origin's demand; R2: 80 % of the storage of the phase's approach. */
   floor: number;
 }
 
 /**
  * R1 (kind `unbounded-entry`, origin entry queues) and R2 (kind `unbounded`,
- * phase queues): fails when a queue stays above its floor for a whole growth
+ * stop-line queues of phases, entry backlog excluded): fails when a queue stays above its floor for a whole growth
  * window and keeps growing. Dropping to the floor or below restarts the window.
  */
 export class QueueGrowthDetector {
@@ -288,7 +297,7 @@ export class QueueGrowthDetector {
     this.windows.clear();
   }
 
-  sample(t: number, samples: Iterable<GrowthSample>): StressFailure | null {
+  sample(t: number, samples: Iterable<GrowthSample>, all?: StressFailure[]): StressFailure | null {
     let failure: StressFailure | null = null;
     for (const s of samples) {
       if (!this.worst || s.queue > this.worst.veh) this.worst = { id: s.id, veh: s.queue };
@@ -302,9 +311,9 @@ export class QueueGrowthDetector {
         this.windows.set(s.id, window);
       }
       window.push(s.queue);
-      if (!failure && window.growing()) {
-        const what = this.kind === 'unbounded-entry' ? 'entry queue of origin' : 'phase queue';
-        failure = {
+      if ((all || !failure) && window.growing()) {
+        const what = this.kind === 'unbounded-entry' ? 'entry queue of origin' : 'stop-line queue of phase';
+        const f: StressFailure = {
           kind: this.kind,
           at: t,
           id: s.id,
@@ -312,6 +321,8 @@ export class QueueGrowthDetector {
             `${what} ${s.id}: ${s.queue.toFixed(1)} veh above ${s.floor.toFixed(1)}, growing ` +
             `${window.slope().toFixed(2)} veh/min for ${this.intervals} min`,
         };
+        failure ??= f;
+        all?.push(f);
       }
     }
     return failure;
@@ -354,7 +365,7 @@ export class NodeGridlockDetector {
     return [...this.lockedSince.keys()];
   }
 
-  check(t: number, samples: Iterable<NodeSample>): StressFailure | null {
+  check(t: number, samples: Iterable<NodeSample>, all?: StressFailure[]): StressFailure | null {
     let failure: StressFailure | null = null;
     for (const s of samples) {
       if (s.discharged > 1e-9 || !(s.queued > HOLDS_VEHICLES)) {
@@ -373,25 +384,32 @@ export class NodeGridlockDetector {
         locked = since;
         this.lockedSince.set(s.id, locked);
       }
-      if (!failure && locked !== undefined && this.normalAt !== undefined) {
+      if ((all || !failure) && locked !== undefined && this.normalAt !== undefined) {
         const clock = Math.max(this.normalAt, locked + this.zeroSec);
         if (t - clock >= this.recoverySec) {
-          failure = {
+          const f: StressFailure = {
             kind: 'gridlock-node',
             at: t,
             id: s.id,
             detail: `node ${s.id}: zero discharge since ${locked} s with ${s.queued.toFixed(1)} veh queued, no discharge ${this.recoverySec} s after demand returned to 1×`,
           };
+          failure ??= f;
+          all?.push(f);
         }
       }
     }
     return failure;
   }
 
-  finish(t: number): StressFailure | null {
-    const [id, since] = [...this.lockedSince.entries()][0] ?? [];
-    if (id === undefined) return null;
-    return { kind: 'gridlock-node', at: t, id, detail: `run ended with node ${id} gridlocked (zero discharge since ${since} s)` };
+  finish(t: number, all?: StressFailure[]): StressFailure | null {
+    let failure: StressFailure | null = null;
+    for (const [id, since] of this.lockedSince) {
+      const f: StressFailure = { kind: 'gridlock-node', at: t, id, detail: `run ended with node ${id} gridlocked (zero discharge since ${since} s)` };
+      failure ??= f;
+      if (!all) break;
+      all.push(f);
+    }
+    return failure;
   }
 }
 
@@ -441,7 +459,7 @@ export class DistrictGridlockDetector {
   }
 
   /** Feeds one tick of discharge per district; evaluates on every full simulated minute. */
-  check(t: number, dischargeByDistrict: ReadonlyMap<string, number>): StressFailure | null {
+  check(t: number, dischargeByDistrict: ReadonlyMap<string, number>, all?: StressFailure[]): StressFailure | null {
     for (const [id, v] of dischargeByDistrict) this.bucket.set(id, (this.bucket.get(id) ?? 0) + v);
     this.bucketTicks++;
     if (t % 60 !== 0) return null;
@@ -460,15 +478,17 @@ export class DistrictGridlockDetector {
           state.lowSince = undefined;
           continue;
         }
-        if (!failure && this.normalAt !== undefined) {
+        if ((all || !failure) && this.normalAt !== undefined) {
           const clock = Math.max(this.normalAt, state.lockedSince + this.lowSec);
           if (t - clock >= this.recoverySec) {
-            failure = {
+            const f: StressFailure = {
               kind: 'gridlock-district',
               at: t,
               id,
               detail: `district ${id}: discharge ${(share * 100).toFixed(1)} % of its 1× baseline since ${state.lockedSince} s, not above ${DISTRICT_RECOVER_SHARE * 100} % ${this.recoverySec} s after demand returned to 1×`,
             };
+            failure ??= f;
+            all?.push(f);
           }
         }
         continue;
@@ -485,13 +505,16 @@ export class DistrictGridlockDetector {
     return failure;
   }
 
-  finish(t: number): StressFailure | null {
+  finish(t: number, all?: StressFailure[]): StressFailure | null {
+    let failure: StressFailure | null = null;
     for (const [id, state] of this.states) {
-      if (state.lockedSince !== undefined) {
-        return { kind: 'gridlock-district', at: t, id, detail: `run ended with district ${id} gridlocked (since ${state.lockedSince} s)` };
-      }
+      if (state.lockedSince === undefined) continue;
+      const f: StressFailure = { kind: 'gridlock-district', at: t, id, detail: `run ended with district ${id} gridlocked (since ${state.lockedSince} s)` };
+      failure ??= f;
+      if (!all) break;
+      all.push(f);
     }
-    return null;
+    return failure;
   }
 
   /** Recovery of every district (R7). */
@@ -528,7 +551,7 @@ export interface MonitorSample {
   phases: Iterable<PhaseSample>;
   /** FEAT-011 R1: origin entry queues, passed once per simulated minute. */
   entries?: Iterable<GrowthSample>;
-  /** FEAT-011 R2: phase queues, passed once per simulated minute. */
+  /** FEAT-011 R2: stop-line queues of phases, passed once per simulated minute. */
   phaseQueues?: Iterable<GrowthSample>;
   /** FEAT-011 R3: per-node discharge of this tick. */
   nodes?: Iterable<NodeSample>;
@@ -545,8 +568,10 @@ export interface MonitorOptions {
 }
 
 /**
- * Every detector together. `failure` is the first failure; `failures` keeps the
- * first failure of each detector, so one run can show several (R6 tests).
+ * Every detector together. `failure` is the first failure of the run; `failures`
+ * keeps, in order, the first failure of every (detector, element) pair, so a run
+ * evaluated to the end reports every detector failure with its element and time
+ * (FEAT-011 R9). The same element failing again later is not repeated.
  */
 export class StressMonitor {
   readonly conservation = new ConservationDetector();
@@ -561,6 +586,8 @@ export class StressMonitor {
   readonly failures: StressFailure[] = [];
   private failed = new Set<string>();
   private lastExited?: number;
+  /** Scratch buffer: every failure of the current call of one detector. */
+  private scratch: StressFailure[] = [];
 
   constructor(opts: MonitorOptions = {}) {
     this.unbounded = new UnboundedGrowthDetector(opts.unboundedWindowSec);
@@ -582,35 +609,61 @@ export class StressMonitor {
     this.districtGridlock.markDemandNormal(t);
   }
 
-  private record(detector: string, failure: StressFailure | null): StressFailure | null {
-    if (!failure || this.failed.has(detector)) return null;
-    this.failed.add(detector);
-    this.failures.push(failure);
-    this.failure ??= failure;
-    return failure;
+  /** Records the new (detector, element) failures and empties the list. */
+  private record(detector: string, failures: StressFailure[]): void {
+    for (const f of failures) {
+      const key = `${detector}|${f.id ?? ''}`;
+      if (this.failed.has(key)) continue;
+      this.failed.add(key);
+      this.failures.push(f);
+      this.failure ??= f;
+    }
+    failures.length = 0;
+  }
+
+  /** Wraps a single-failure result as a list for `record`. */
+  private one(failure: StressFailure | null): StressFailure[] {
+    if (failure) this.scratch.push(failure);
+    return this.scratch;
   }
 
   check(sample: MonitorSample): StressFailure | null {
     const exitedThisTick = this.lastExited === undefined ? 1 : sample.totals.exited - this.lastExited;
     this.lastExited = sample.totals.exited;
     const t = sample.t;
-    const results = [
-      this.record('conservation', this.conservation.check(t, sample.totals)),
-      this.record('unbounded', this.unbounded.check(t, sample.links)),
-      this.record('starvation', this.starvation.check(t, sample.phases)),
-      this.record('gridlock', this.gridlock.check(t, exitedThisTick, sample.totals.inNetwork)),
-      sample.entries ? this.record('entry', this.entryGrowth.sample(t, sample.entries)) : null,
-      sample.phaseQueues ? this.record('phase', this.phaseGrowth.sample(t, sample.phaseQueues)) : null,
-      sample.nodes ? this.record('node', this.nodeGridlock.check(t, sample.nodes)) : null,
-      sample.districts ? this.record('district', this.districtGridlock.check(t, sample.districts)) : null,
-    ];
-    return results.find((f) => f !== null) ?? null;
+    const all = this.scratch;
+    const before = this.failures.length;
+    this.record('conservation', this.one(this.conservation.check(t, sample.totals)));
+    this.unbounded.check(t, sample.links, all);
+    this.record('unbounded', all);
+    this.starvation.check(t, sample.phases, all);
+    this.record('starvation', all);
+    this.record('gridlock', this.one(this.gridlock.check(t, exitedThisTick, sample.totals.inNetwork)));
+    if (sample.entries) {
+      this.entryGrowth.sample(t, sample.entries, all);
+      this.record('entry', all);
+    }
+    if (sample.phaseQueues) {
+      this.phaseGrowth.sample(t, sample.phaseQueues, all);
+      this.record('phase', all);
+    }
+    if (sample.nodes) {
+      this.nodeGridlock.check(t, sample.nodes, all);
+      this.record('node', all);
+    }
+    if (sample.districts) {
+      this.districtGridlock.check(t, sample.districts, all);
+      this.record('district', all);
+    }
+    return this.failures[before] ?? null;
   }
 
   finish(t: number): StressFailure | null {
-    this.record('gridlock', this.gridlock.finish(t));
-    this.record('node', this.nodeGridlock.finish(t));
-    this.record('district', this.districtGridlock.finish(t));
+    this.record('gridlock', this.one(this.gridlock.finish(t)));
+    this.nodeGridlock.finish(t, this.scratch);
+    this.record('node', this.scratch);
+    this.districtGridlock.finish(t, this.scratch);
+    this.record('district', this.scratch);
     return this.failure;
   }
 }

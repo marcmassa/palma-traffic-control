@@ -12,6 +12,7 @@ import { PalmaTrafficEngine, type EngineOptions } from '../trafficEngine.js';
 import {
   ENTRY_FLOOR_SEC,
   GRIDLOCK_RECOVERY_SEC,
+  PHASE_FLOOR_SHARE,
   StressMonitor,
   type DistrictRecovery,
   type GrowthSample,
@@ -44,11 +45,11 @@ export interface StressVerdict {
   run: StressRun;
   ok: boolean;
   failure?: { kind: StressFailure['kind'] | 'error'; at: number; id?: string; detail: string };
-  /** FEAT-011: first failure of every detector that fired (the run stops at the first unless `collectAll`). */
+  /** FEAT-011 R9: every detector failure (first per detector and element) over the whole run, in order. */
   failures?: StressFailure[];
   /** FEAT-011 R7: largest origin entry queue seen. */
   worstEntryQueue?: { id: string; veh: number } | null;
-  /** FEAT-011 R7: largest phase queue (stop line + its origins' entry queues) seen. */
+  /** FEAT-011 R7: largest stop-line queue of a phase seen (R2 sample, entry backlog excluded). */
   worstPhaseQueue?: { id: string; veh: number } | null;
   /** FEAT-011 R7: district slowest back above 50 % of its 1× discharge after demand returned to 1×. */
   slowestDistrict?: (DistrictRecovery & { recoveryMeasured: boolean }) | null;
@@ -97,7 +98,10 @@ export interface StressOptions {
   demandFactor?: number;
   /** FEAT-011: scenario hooks (R6). */
   hooks?: StressHooks;
-  /** FEAT-011: keep running after the first failure to collect every detector's first failure. */
+  /**
+   * FEAT-011 R9: keep running after the first failure so every detector is evaluated to the end
+   * and every failure is reported (default true). `false` stops the run at its first failure.
+   */
   collectAll?: boolean;
 }
 
@@ -169,10 +173,19 @@ export function starvationBound(node: IntersectionNode, phaseIndex: number, over
   return maxRedWait + phase.maxGreenSeconds + clearance;
 }
 
+/** Storage of a phase's approach: its incoming links plus its local streets, in vehicles (R2). */
+export function approachStorage(graph: RoadGraph, key: string): number {
+  return (
+    (graph.phaseLocals.get(key)?.storageVeh ?? 0) +
+    (graph.phaseIncoming.get(key) ?? []).reduce((acc, id) => acc + (graph.links.get(id)?.storageVeh ?? 0), 0)
+  );
+}
+
 export function runStress(run: StressRun, opts: StressOptions = {}): StressVerdict {
   const started = performance.now();
   const durationSec = opts.durationSec ?? 7200;
   const recoverySec = opts.recoverySec ?? GRIDLOCK_RECOVERY_SEC;
+  const collectAll = opts.collectAll ?? true;
   const verdict: StressVerdict = {
     run,
     ok: false,
@@ -236,21 +249,15 @@ export function runStress(run: StressRun, opts: StressOptions = {}): StressVerdi
       });
     }
 
-    // FEAT-011 R1: entry queues. R2: phase queue = stop line + entry queues of the origins at that
-    // phase, above the storage of its approach (incoming links + local streets).
+    // FEAT-011 R1: origin entry queues (the backlog outside the network). R2: the stop-line queue
+    // only (entry backlog excluded), above 80 % of the storage of its approach (incoming links +
+    // local streets).
     const originList = [...graph.origins.values()];
     const entrySamples: GrowthSample[] = originList.map((o) => ({ id: o.id, queue: 0, floor: 0 }));
-    const phaseOrigins = new Map<string, typeof originList>();
-    for (const o of originList) {
-      const key = phaseKey(o.nodeId, o.phaseIndex);
-      phaseOrigins.set(key, [...(phaseOrigins.get(key) ?? []), o]);
-    }
     const phaseGrowthSamples: GrowthSample[] = phaseRefs.map(({ key }) => ({
       id: key,
       queue: 0,
-      floor:
-        (graph.phaseLocals.get(key)?.storageVeh ?? 0) +
-        (graph.phaseIncoming.get(key) ?? []).reduce((acc, id) => acc + (graph.links.get(id)?.storageVeh ?? 0), 0),
+      floor: PHASE_FLOOR_SHARE * approachStorage(graph, key),
     }));
     const stopLine = new Array<number>(phaseRefs.length).fill(0);
     // R3: per-node discharge and largest phase queue; R4: per-district discharge.
@@ -303,11 +310,7 @@ export function runStress(run: StressRun, opts: StressOptions = {}): StressVerdi
           entrySamples[i].queue = o.queuedVeh;
           entrySamples[i].floor = ((o.vehPerHour * engine.getDemandMultiplier(o.id)) / 3600) * ENTRY_FLOOR_SEC;
         }
-        for (let i = 0; i < phaseRefs.length; i++) {
-          let backlog = 0;
-          for (const o of phaseOrigins.get(phaseRefs[i].key) ?? []) backlog += o.queuedVeh;
-          phaseGrowthSamples[i].queue = stopLine[i] + backlog;
-        }
+        for (let i = 0; i < phaseRefs.length; i++) phaseGrowthSamples[i].queue = stopLine[i];
       }
       const totals = engine.getTotals();
       const failure = monitor.check({
@@ -319,9 +322,9 @@ export function runStress(run: StressRun, opts: StressOptions = {}): StressVerdi
         districts: districtDischarge,
         ...(minute ? { entries: entrySamples, phaseQueues: phaseGrowthSamples } : {}),
       });
-      if (failure && !opts.collectAll) break;
+      if (failure && !collectAll) break;
     }
-    if (!monitor.failure || opts.collectAll) monitor.finish(t);
+    if (!monitor.failure || collectAll) monitor.finish(t);
     verdict.simulatedSec = Math.min(t + 1, total);
     const round1 = (q: { id: string; veh: number } | null) => (q ? { id: q.id, veh: Math.round(q.veh * 10) / 10 } : null);
     verdict.worstEntryQueue = round1(monitor.entryGrowth.worst);

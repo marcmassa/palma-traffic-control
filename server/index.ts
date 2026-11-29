@@ -168,7 +168,10 @@ export interface CreateServerOptions {
   actuationAuthorisations?: Authorisation[];
   /** HTTPS redirect, HSTS and CSP on every response (R18). Default false. */
   production?: boolean;
-  /** Export new audit records to the log every few minutes (stateless hosting). */
+  /**
+   * Every 5 minutes: log the audit chain head (H10-2) and, in memory mode (stateless
+   * hosting), the new records too.
+   */
   auditExport?: boolean;
   /** Minimum seconds between manual Google syncs (0/omitted = no limit). */
   googleSyncCooldownSec?: number;
@@ -271,17 +274,27 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
     { operatorTokens: opts.operatorTokens, controlToken: opts.controlToken || undefined, required: opts.authRequired },
     (m) => console.warn(m)
   );
-  /** Denied attempts are audited, at most 30 per minute (a public endpoint must not flood the trail). */
+  /**
+   * Denied attempts are audited, at most 30 per minute (a public endpoint must not flood the trail),
+   * in the audit's separate, capped denial chain (H10-3), so they never evict control records.
+   */
   let deniedWindow = { startMs: 0, count: 0 };
   const onDenied = (d: DeniedInfo) => {
     const nowMs = Date.now();
     if (nowMs - deniedWindow.startMs > 60_000) deniedWindow = { startMs: nowMs, count: 0 };
     if (++deniedWindow.count > 30) return;
-    gateway.note(d.actor, {
-      action: 'denied',
-      params: { method: d.method, path: d.path, endpoint: d.endpoint?.action ?? null, status: d.status },
-      reason: d.status === 401 ? 'Credencial ausente o inválida' : 'Rol insuficiente',
-    });
+    try {
+      audit.appendDenial({
+        atIso: new Date(nowMs).toISOString(),
+        actor: d.actor,
+        action: 'denied',
+        params: { method: d.method, path: d.path, endpoint: d.endpoint?.action ?? null, status: d.status },
+        previous: null,
+        reason: d.status === 401 ? 'Credencial ausente o inválida' : 'Rol insuficiente',
+      });
+    } catch (err) {
+      console.error(`[audit] ${(err as Error).message}`);
+    }
   };
 
   const app = express();
@@ -614,10 +627,23 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
   // FEAT-010 R4/R5: audit read-out and integrity check (supervisor; see CONTROL_ENDPOINTS).
   app.get('/api/audit', (req, res) => {
     const afterSeq = Number(req.query.afterSeq ?? 0) || 0;
-    res.json({ storage: audit.storage, headSeq: audit.headSeq, records: audit.list({ afterSeq, limit: 1000 }) });
+    // H10-3: denied attempts come from their own chain and never displace control records.
+    res.json({
+      storage: audit.storage,
+      headSeq: audit.headSeq,
+      records: audit.list({ afterSeq, limit: 1000 }),
+      denials: audit.denials?.list({ limit: 1000 }) ?? [],
+    });
   });
   app.get('/api/audit/verify', (_req, res) => {
-    res.json({ ...audit.verify(), size: audit.size, headSeq: audit.headSeq, unmediated: gateway.unmediated });
+    const denials = audit.denials;
+    res.json({
+      ...audit.verify(),
+      size: audit.size,
+      headSeq: audit.headSeq,
+      unmediated: gateway.unmediated,
+      denials: denials ? { ...denials.verify(), size: denials.size, headSeq: denials.headSeq } : null,
+    });
   });
 
   app.get('/api/autopilot', (_req, res) => {
@@ -768,14 +794,15 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
     t.unref();
     timers.push(t);
   }
-  // Stateless hosting keeps the trail in memory: export new records to the log (design: periodic export).
+  // Periodic export (design): new records to the log in memory mode (stateless hosting), and
+  // the chain head in both modes, so removing records from the end is detectable (H10-2).
   if (opts.auditExport) {
-    let exportedSeq = 0;
     const t = setInterval(() => {
-      const text = audit.exportJsonl(exportedSeq);
-      if (!text) return;
-      for (const line of text.split('\n')) console.log(`[audit] ${line}`);
-      exportedSeq = audit.headSeq;
+      try {
+        audit.exportToLog((line) => console.log(line));
+      } catch (err) {
+        console.error(`[audit] ${(err as Error).message}`);
+      }
     }, 5 * 60 * 1000);
     t.unref();
     timers.push(t);
@@ -843,7 +870,7 @@ const defaultServer = createServer({
   authRequired: PRODUCTION,
   production: PRODUCTION,
   audit: new AuditLog({ filePath: process.env.AUDIT_LOG_PATH || undefined }),
-  auditExport: Boolean(process.env.VERCEL) && !process.env.AUDIT_LOG_PATH,
+  auditExport: Boolean(process.env.VERCEL) || Boolean(process.env.AUDIT_LOG_PATH),
   auditRetentionYears: Number(process.env.AUDIT_RETENTION_YEARS ?? 2) || 2,
   pushRetentionDays: Number(process.env.PUSH_RETENTION_DAYS ?? 180) || 180,
   // ACTUATION_AUTHORISATIONS (a JSON file) is read and validated by createServer (R2).

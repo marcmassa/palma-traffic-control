@@ -1,7 +1,7 @@
 /**
  * Stress matrix runner (FEAT-007 R1, R6): `npm run stress [-- options]`.
  *
- *   --smoke              6-run subset, 30 min each (the CI subset)
+ *   --smoke              6-run subset, 45 min each (the CI subset)
  *   --runs a:b:c,...     explicit runs as demand:incidents:mode
  *   --duration <sec>     stress window per run (default 7200)
  *   --recovery <sec>     recovery tail at 1× (default 900)
@@ -9,7 +9,9 @@
  *   --out <dir>          report directory (default progress/work/stress)
  *   --max-red-wait <s>   override every phase's starvation bound (harness self-test)
  *
- * Writes `stress-report.json` and `stress-report.md`; exits 1 when a run fails.
+ * Every run is evaluated to its end and every detector failure is reported
+ * (FEAT-011 R9). Writes `stress-report.json` and `stress-report.md`; exits 1
+ * when a run fails.
  */
 import os from 'node:os';
 import path from 'node:path';
@@ -63,7 +65,8 @@ export function parseArgs(argv: string[]): CliOptions {
   const workers = Math.max(1, Math.min(Number(value('--workers') ?? Math.min(8, cpus)), runs.length));
   return {
     runs,
-    stress: { durationSec, recoverySec, ...(maxRedWait !== undefined ? { maxRedWaitSec: Number(maxRedWait) } : {}) },
+    // FEAT-011 R9: every run goes to its end so every detector failure is reported.
+    stress: { durationSec, recoverySec, collectAll: true, ...(maxRedWait !== undefined ? { maxRedWaitSec: Number(maxRedWait) } : {}) },
     workers,
     out: path.resolve(value('--out') ?? 'progress/work/stress'),
   };
@@ -127,6 +130,7 @@ export async function main(argv: string[]): Promise<number> {
   const files = writeReports(report, opts.out);
   for (const v of verdicts) {
     console.log(`${v.ok ? 'PASS' : 'FAIL'} ${runLabel(v.run)}${v.failure ? ` — ${v.failure.kind}: ${v.failure.detail.split('\n')[0]}` : ''}`);
+    for (const f of (v.failures ?? []).slice(1)) console.log(`     also ${f.kind} at ${f.at} s${f.id ? ` (${f.id})` : ''}`);
   }
   console.log(`${report.failed}/${report.total} failed in ${Math.round((Date.now() - started) / 1000)} s → ${files.md}`);
   return report.failed > 0 ? 1 : 0;

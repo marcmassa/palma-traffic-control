@@ -347,9 +347,10 @@ test('T27/R16: control routes without a valid token answer 401 and leave the sta
     assert.equal(after.mode, before.mode);
     assert.equal(after.scenario, before.scenario);
     assert.equal(after.panels[0].diversionPct, before.panels[0].diversionPct);
-    // Denied attempts are audited; reads and the citizen API stay public.
-    assert.ok(srv.audit.list().every((r) => r.action === 'denied'));
-    assert.ok(srv.audit.size > 0);
+    // Denied attempts are audited in their own chain (H10-3); reads and the citizen API stay public.
+    assert.equal(srv.audit.size, 0, 'no control record');
+    assert.ok(srv.audit.denials?.list().every((r) => r.action === 'denied'));
+    assert.ok((srv.audit.denials?.size ?? 0) > 0);
     assert.equal((await call('GET', '/api/state')).status, 200);
     assert.equal((await call('GET', '/api/citizen/state')).status, 200);
     assert.equal((await call('GET', '/api/audit')).status, 401);
@@ -385,6 +386,30 @@ test('T27/R17: viewer cannot change state; operator controls but cannot enable t
     assert.ok(!JSON.stringify(audit.body).includes(OP));
     const verify = await call('GET', '/api/audit/verify', undefined, SUP);
     assert.equal(verify.body.ok, true);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('H10-3: a flood of denied attempts is capped in its own chain and never evicts control records from /api/audit', async () => {
+  const audit = new AuditLog({ maxRecords: 5, maxDenials: 10 });
+  const { srv, call } = await start({ operatorTokens: TOKENS, audit });
+  try {
+    assert.equal((await call('POST', '/api/mode', { mode: 'adaptive' }, OP)).status, 200);
+    for (let i = 0; i < 40; i++) assert.equal((await call('POST', '/api/mode', { mode: 'manual' })).status, 401);
+    const res = await call('GET', '/api/audit', undefined, SUP);
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      res.body.records.map((r: { action: string }) => r.action),
+      ['signal.mode'],
+      'the real control record is still served'
+    );
+    assert.equal(res.body.denials.length, 10, 'denials capped');
+    assert.ok(res.body.denials.every((r: { action: string }) => r.action === 'denied'));
+    assert.equal(srv.audit.denials?.headSeq, 30, 'the 30/min rate limit still applies');
+    const verify = await call('GET', '/api/audit/verify', undefined, SUP);
+    assert.equal(verify.body.ok, true);
+    assert.equal(verify.body.denials.ok, true);
   } finally {
     await srv.close();
   }

@@ -18,6 +18,18 @@ import { StringDecoder } from 'node:string_decoder';
  * verification and retention stream the whole file, so no record is ever dropped (D10-1).
  * The chain anchor of the file's first record (genesis unless the file was trimmed by
  * an administrator) is persisted next to it in `<file>.anchor.json`.
+ *
+ * H10-2 (tail deletion): every periodic export (`exportToLog`) also logs the chain head
+ * `{seq, hash, atIso}`. File mode keeps the last exported head in `<file>.head.json`;
+ * `verify()` checks it, and `verifyAgainstHead(head)` checks a head taken from the log:
+ * a trail that ends before the head's seq, or whose record at that seq has another hash
+ * (and no later `audit.retention` re-hash), reports the removal. The log line is the
+ * anchor outside the file; the side file alone only helps against an attacker who
+ * truncates the trail without also rewriting the side file.
+ *
+ * H10-3 (denials): denied attempts go to `denials`, a separate AuditLog with its own
+ * SHA-256 chain, memory cap (`maxDenials`) and, in file mode, its own file
+ * `<file>.denied.jsonl`. They never evict control records from the main trail.
  */
 
 export type Role = 'viewer' | 'operator' | 'supervisor';
@@ -44,6 +56,15 @@ export interface AuditRecord {
 export type AuditInput = Omit<AuditRecord, 'seq' | 'prevHash' | 'hash'>;
 
 export type VerifyResult = { ok: true } | { ok: false; brokenAt: number };
+
+/** Chain head as exported to the log (H10-2): the last record's seq and hash, and the export time. */
+export interface AuditHead {
+  seq: number;
+  hash: string;
+  atIso: string;
+}
+
+const RETENTION_ACTION = 'audit.retention';
 
 export const GENESIS_HASH = '0'.repeat(64);
 export const REDACTED_ID = 'redacted';
@@ -85,16 +106,6 @@ function chainChecker(anchor: Anchor): { push(rec: AuditRecord): number | null; 
       return expectedSeq - 1;
     },
   };
-}
-
-/** Chain head of a sequence of records that starts after `anchor`. */
-function verifyChain(records: readonly AuditRecord[], anchor: Anchor): VerifyResult {
-  const check = chainChecker(anchor);
-  for (const rec of records) {
-    const brokenAt = check.push(rec);
-    if (brokenAt !== null) return { ok: false, brokenAt };
-  }
-  return { ok: true };
 }
 
 /** Streams a text file line by line without holding it in memory. False if it cannot be opened. */
@@ -141,6 +152,10 @@ export interface AuditLogOptions {
    * one dropped). In file mode they stay in the file; memory is only a read cache.
    */
   maxRecords?: number;
+  /** Memory cap of the separate denied-attempt chain (H10-3, default 5000). */
+  maxDenials?: number;
+  /** Internal: false for the denial chain itself (it has no nested denial chain). */
+  withDenials?: boolean;
   now?: () => Date;
 }
 
@@ -162,12 +177,32 @@ export class AuditLog {
   private readonly maxRecords: number;
   private readonly now: () => Date;
   private failed = false;
+  /** Last head exported to the log (file mode: persisted in `<file>.head.json`). */
+  private exportedHead: AuditHead | null = null;
+  /** Memory mode: records up to this seq were already exported to the log. */
+  private exportedSeq = 0;
+  /** H10-3: denied attempts, in their own capped, hash-chained trail (null on that trail itself). */
+  readonly denials: AuditLog | null;
 
   constructor(opts: AuditLogOptions = {}) {
     this.filePath = opts.filePath;
     this.maxRecords = opts.maxRecords ?? 50_000;
     this.now = opts.now ?? (() => new Date());
     if (this.filePath) this.load(this.filePath);
+    this.denials =
+      opts.withDenials === false
+        ? null
+        : new AuditLog({
+            filePath: this.filePath ? `${this.filePath}.denied.jsonl` : undefined,
+            maxRecords: opts.maxDenials ?? 5000,
+            now: this.now,
+            withDenials: false,
+          });
+  }
+
+  /** H10-3: appends a denied attempt to the denial chain (never to the control trail). */
+  appendDenial(input: AuditInput): AuditRecord {
+    return (this.denials ?? this).append(input);
   }
 
   /** Storage kind, for the status endpoint and logs. */
@@ -228,20 +263,82 @@ export class AuditLog {
   /**
    * R5: recomputes the chain; reports the first altered or missing record. In file mode
    * the whole file is checked from its persisted anchor, and records this process wrote
-   * that are no longer in the file count as removed.
+   * that are no longer in the file count as removed. The last exported head (H10-2) is
+   * checked too, so removing records from the end is reported after a restart.
    */
   verify(): VerifyResult {
-    if (!this.filePath) return verifyChain(this.records, this.anchor);
-    const check = chainChecker(this.fileAnchor);
-    let brokenAt: number | null = null;
-    forEachLine(this.filePath, (line) => {
-      if (brokenAt !== null) return;
-      const rec = parseLine(line);
-      if (rec) brokenAt = check.push(rec);
-    });
-    if (brokenAt !== null) return { ok: false, brokenAt };
-    if (check.lastSeq < this.headSeq) return { ok: false, brokenAt: check.lastSeq + 1 };
+    return this.verifyAgainstHead(this.exportedHead);
+  }
+
+  /**
+   * H10-2: verifies the chain and that it still reaches `head` (an exported head, e.g.
+   * from the log): a trail that ends before `head.seq` is reported as removed at the
+   * first missing seq; a different hash at `head.seq` is reported at that seq, unless a
+   * later `audit.retention` record re-hashed the chain. A head older than the trail's
+   * first record (memory cap, administrator trim) cannot be checked by hash.
+   */
+  verifyAgainstHead(head?: AuditHead | null): VerifyResult {
+    const check = chainChecker(this.filePath ? this.fileAnchor : this.anchor);
+    const scan = { brokenAt: null as number | null, hashAtHead: null as string | null, rehashedAfter: false };
+    const visit = (rec: AuditRecord) => {
+      if (scan.brokenAt !== null) return;
+      scan.brokenAt = check.push(rec);
+      if (!head) return;
+      if (rec.seq === head.seq) scan.hashAtHead = rec.hash;
+      if (rec.seq > head.seq && rec.action === RETENTION_ACTION) scan.rehashedAfter = true;
+    };
+    if (this.filePath) {
+      forEachLine(this.filePath, (line) => {
+        const rec = parseLine(line);
+        if (rec) visit(rec);
+      });
+    } else {
+      for (const rec of this.records) visit(rec);
+    }
+    if (scan.brokenAt !== null) return { ok: false, brokenAt: scan.brokenAt };
+    const expectedSeq = Math.max(this.filePath ? this.headSeq : 0, head?.seq ?? 0);
+    if (check.lastSeq < expectedSeq) return { ok: false, brokenAt: check.lastSeq + 1 };
+    if (head && scan.hashAtHead !== null && scan.hashAtHead !== head.hash && !scan.rehashedAfter) {
+      return { ok: false, brokenAt: head.seq };
+    }
     return { ok: true };
+  }
+
+  /**
+   * H10-2: periodic export (every 5 minutes). Memory mode logs the records appended since
+   * the last export (in file mode the file is the trail); both modes then log the chain
+   * head when it changed, as `[<tag>-head] {"seq","hash","atIso"}`, and file mode keeps it
+   * in `<file>.head.json`. The denial chain is exported the same way under `<tag>:denied`.
+   */
+  exportToLog(log: (line: string) => void, tag = 'audit'): AuditHead | null {
+    if (!this.filePath) {
+      const text = this.exportJsonl(this.exportedSeq);
+      if (text) for (const line of text.split('\n')) log(`[${tag}] ${line}`);
+      this.exportedSeq = this.headSeq;
+    }
+    let head: AuditHead | null = null;
+    const last = this.records.at(-1) ?? this.anchor;
+    if (last.seq > 0 && (last.seq !== this.exportedHead?.seq || last.hash !== this.exportedHead.hash)) {
+      head = this.recordHead();
+      log(`[${tag}-head] ${JSON.stringify(head)}`);
+    }
+    this.denials?.exportToLog(log, `${tag}:denied`);
+    return head;
+  }
+
+  /** Remembers the current head as exported (file mode: also in `<file>.head.json`). */
+  private recordHead(): AuditHead {
+    const last = this.records.at(-1) ?? this.anchor;
+    const head: AuditHead = { seq: last.seq, hash: last.hash, atIso: this.now().toISOString() };
+    this.exportedHead = head;
+    if (this.filePath) {
+      try {
+        fs.writeFileSync(this.headPath(this.filePath), `${JSON.stringify(head)}\n`);
+      } catch {
+        // The log line is the anchor that matters; a missing side file only weakens restarts.
+      }
+    }
+    return head;
   }
 
   list(opts: { afterSeq?: number; limit?: number } = {}): AuditRecord[] {
@@ -288,7 +385,8 @@ export class AuditLog {
     const cutoff = new Date(now);
     cutoff.setUTCFullYear(cutoff.getUTCFullYear() - years);
     const cutoffMs = cutoff.getTime();
-    if (this.filePath) return this.applyRetentionFile(now, years, cutoff);
+    const denied = this.denials?.applyRetention(now, years) ?? 0;
+    if (this.filePath) return this.applyRetentionFile(now, years, cutoff) + denied;
     let first = -1;
     let changed = 0;
     for (let i = 0; i < this.records.length; i++) {
@@ -299,7 +397,7 @@ export class AuditLog {
       if (first < 0) first = i;
       changed++;
     }
-    if (changed === 0) return 0;
+    if (changed === 0) return denied;
     const oldHead = this.records.at(-1)!.hash;
     let prevHash = first === 0 ? this.anchor.hash : this.records[first - 1].hash;
     for (let i = first; i < this.records.length; i++) {
@@ -309,18 +407,21 @@ export class AuditLog {
       prevHash = this.records[i].hash;
     }
     this.appendRetentionRecord(now, years, changed, cutoff, oldHead);
-    return changed;
+    return changed + denied;
   }
 
   private appendRetentionRecord(now: Date, years: number, changed: number, cutoff: Date, oldHead: string): void {
     this.append({
       atIso: now.toISOString(),
       actor: { kind: 'system' },
-      action: 'audit.retention',
+      action: RETENTION_ACTION,
       params: { years, pseudonymised: changed, cutoffIso: cutoff.toISOString() },
       previous: { headHash: oldHead },
       reason: `Retención de auditoría: identificadores de operador de más de ${years} años seudonimizados`,
     });
+    // The re-hash changed the hashes behind the exported head: the local head follows it
+    // (the retention record names the old head hash; a head from the log stays seq-checked).
+    if (this.exportedHead) this.recordHead();
   }
 
   /**
@@ -395,6 +496,10 @@ export class AuditLog {
     return `${filePath}.anchor.json`;
   }
 
+  private headPath(filePath: string): string {
+    return `${filePath}.head.json`;
+  }
+
   /** Persists the anchor of the file's first record, so a restart verifies from it. */
   private writeAnchor(filePath: string): void {
     fs.writeFileSync(this.anchorPath(filePath), `${JSON.stringify(this.fileAnchor)}\n`);
@@ -407,6 +512,12 @@ export class AuditLog {
       if (Number.isInteger(saved.seq) && saved.seq >= 0 && /^[0-9a-f]{64}$/.test(saved.hash)) this.fileAnchor = saved;
     } catch {
       // No anchor file: the trail starts at the genesis.
+    }
+    try {
+      const head = JSON.parse(fs.readFileSync(this.headPath(filePath), 'utf8')) as AuditHead;
+      if (Number.isInteger(head.seq) && head.seq > 0 && /^[0-9a-f]{64}$/.test(head.hash)) this.exportedHead = head;
+    } catch {
+      // No head exported yet.
     }
     this.anchor = this.fileAnchor;
     forEachLine(filePath, (line) => {
