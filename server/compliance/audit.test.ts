@@ -84,3 +84,60 @@ test('R6: the memory cap re-anchors the chain so it still verifies', () => {
   assert.equal(log.list()[0].seq, 4);
   assert.deepEqual(log.verify(), { ok: true });
 });
+
+test('D10-1/R6: file mode beyond the memory cap keeps every record through retention and a restart, and still verifies', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxffic-audit-'));
+  const file = path.join(dir, 'audit.jsonl');
+  try {
+    const log = new AuditLog({ filePath: file, maxRecords: 5 });
+    // 6 records older than 2 years, 6 recent ones: more than twice the memory cap.
+    for (let i = 1; i <= 6; i++) log.append(rec(i, `2023-0${i}-01T10:00:00.000Z`));
+    for (let i = 7; i <= 12; i++) log.append(rec(i, '2026-11-01T10:00:00.000Z'));
+    assert.equal(log.size, 12, 'size counts the whole file');
+    assert.deepEqual(log.verify(), { ok: true });
+    assert.equal(log.list({ afterSeq: 0 })[0].seq, 1, 'old records are read back from the file');
+
+    assert.equal(log.applyRetention(new Date('2026-11-28T00:00:00Z'), 2), 6);
+    const lines = () => fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const afterRetention = lines();
+    assert.equal(afterRetention.length, 13, 'no record deleted: 12 + the retention record');
+    assert.deepEqual(afterRetention.map((r) => r.seq), Array.from({ length: 13 }, (_, i) => i + 1));
+    assert.deepEqual(
+      afterRetention.slice(0, 6).map((r) => r.actor.id),
+      Array(6).fill('redacted'),
+      'every old actor is pseudonymised, including those outside the memory tail'
+    );
+    assert.ok(afterRetention.every((r) => r.action), 'actions are kept');
+    assert.equal(afterRetention[6].actor.id, 'operator-7');
+    assert.equal(afterRetention[12].action, 'audit.retention');
+    assert.deepEqual(log.verify(), { ok: true });
+
+    const reloaded = new AuditLog({ filePath: file, maxRecords: 5 });
+    assert.deepEqual(reloaded.verify(), { ok: true }, 'verification survives the restart');
+    assert.equal(reloaded.size, 13, 'record count preserved');
+    assert.equal(reloaded.headSeq, 13);
+    assert.equal(reloaded.append(rec(14, '2026-11-28T10:00:00.000Z')).seq, 14);
+    assert.deepEqual(new AuditLog({ filePath: file, maxRecords: 5 }).verify(), { ok: true });
+    assert.equal(reloaded.applyRetention(new Date('2026-11-28T00:00:00Z'), 2), 0, 'idempotent');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('D10-1/R5: file-mode retention refuses to re-hash a broken chain (it would hide the tampering)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxffic-audit-'));
+  const file = path.join(dir, 'audit.jsonl');
+  try {
+    const log = new AuditLog({ filePath: file, maxRecords: 2 });
+    for (let i = 1; i <= 4; i++) log.append(rec(i, '2023-01-01T10:00:00.000Z'));
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+    lines[1] = lines[1].replace('"p0":32', '"p0":99');
+    fs.writeFileSync(file, `${lines.join('\n')}\n`);
+    const reloaded = new AuditLog({ filePath: file, maxRecords: 2 });
+    assert.deepEqual(reloaded.verify(), { ok: false, brokenAt: 2 });
+    assert.throws(() => reloaded.applyRetention(new Date('2026-11-28T00:00:00Z'), 2), /rota/);
+    assert.deepEqual(reloaded.verify(), { ok: false, brokenAt: 2 }, 'evidence kept');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

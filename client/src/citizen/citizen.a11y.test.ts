@@ -209,6 +209,26 @@ test('T15/R3 + T24/R13: simulation disclosure and provider attributions on the c
   }
 });
 
+test('D10-2/R12: the road list shows no Google-derived level, colour or time for a Google-fed link ("sin dato")', async () => {
+  const h = await renderCitizen();
+  try {
+    const doc = h.env.window.document;
+    const rows = [...doc.querySelectorAll('.cz-roads li')];
+    const google = rows.find((li) => li.querySelector('.cz-road-name')?.textContent === 'Via Cintura');
+    assert.ok(google, 'the Google-fed link is listed');
+    const text = google!.querySelector('.cz-road-state')!.textContent!;
+    assert.equal(text, 'sin dato');
+    assert.doesNotMatch(text, /5 min|Fluido|Denso|Retenciones/);
+    const dot = google!.querySelector<HTMLElement>('.cz-road-dot')!;
+    assert.match(dot.style.background, /#64748b|rgb\(100, 116, 139\)/, 'neutral colour, not the load colour');
+    const other = rows.find((li) => li.querySelector('.cz-road-name')?.textContent === 'Ma-13')!;
+    assert.match(other.querySelector('.cz-road-state')!.textContent!, /Fluido · 10 min/);
+    assert.ok(rows.at(-1) === google, 'a link without a value is listed last, not ranked by its Google load');
+  } finally {
+    await h.unmount();
+  }
+});
+
 test('T25/R14: axe-core finds 0 WCAG 2.1 AA violations (banner, page, dialog) and every control is keyboard-operable', async () => {
   let asked = 0;
   const h = await renderCitizen({ notifications: { request: async () => (asked++, 'default') } });

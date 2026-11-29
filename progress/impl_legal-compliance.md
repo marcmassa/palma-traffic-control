@@ -45,3 +45,27 @@
 - `vercel.json` gained `headers` (static pages need them; outside the implementer's usual file
   list). `DESIGN.md` still says the demo has no login — left for the architect.
 - Legal texts carry placeholders for controller, contact, DPO, complaint unit (Q1–Q4).
+
+## Post-review fixes (2026-11-29, after `progress/review_feat010-011.md`)
+
+Each defect fix (D10-1…D10-4, CSP) has a test that fails on the reviewed code and passes now; the R4 tests strengthen coverage of code that was already correct.
+
+- **D10-1 (R5/R6), `server/compliance/audit.ts`.** In file mode the JSONL file is the trail and memory holds only a bounded tail for reads.
+  - `verify()` streams the whole file from the persisted anchor (`<file>.anchor.json`, genesis if absent). Records this process wrote that are missing from the file count as removed.
+  - `applyRetention` streams the file into a temp copy, pseudonymises every old operator id (inside or outside the tail), re-hashes from the first changed record and appends the `audit.retention` record. No record is dropped.
+  - Retention refuses to re-hash a chain that is already broken, because that would hide the tampering. It throws, and the housekeeping logs it.
+  - `load()` streams the file and anchors the tail on the record before it. `size` is the file count, and `list({afterSeq})` older than the tail reads from the file.
+  - Tests: `audit.test.ts` › "D10-1/R6: file mode beyond the memory cap…" (cap 5, 12 records → retention → reload) and "D10-1/R5: file-mode retention refuses to re-hash a broken chain".
+- **D10-2 (R12, conservative reading H10-1).** `/api/citizen/state` omits `currentLoadPct`/`travelTimeSec` for `googleRestricted` links, and `CitizenCorridor` makes them optional.
+  - The citizen road list shows "sin dato" with a neutral dot for restricted links and sorts them last. The map stroke stays neutral.
+  - Tests: `compliance.test.ts` › "D10-2/R12: /api/citizen/state omits…"; `citizen.a11y.test.ts` › "D10-2/R12: the road list shows no Google-derived…".
+- **D10-3 (R16), `auth.ts`.** A malformed `OPERATOR_TOKENS` entry is logged by its 1-based index and a reason only, never by any part of its value.
+  - Test: `control.test.ts` › "D10-3/R16: a malformed OPERATOR_TOKENS entry is logged by index and reason only…".
+- **D10-4 (R2).** `createServer` reads `ACTUATION_AUTHORISATIONS` (a JSON file) from `env` when the authorisations are not passed in. `ActuationGateway.validateAuthorisations` logs each entry as valid or refused, with the reasons, and keeps only the valid ones (`validAuthorisations()`). No connector is started.
+  - Test: `actuation.test.ts` › "D10-4/R2: ACTUATION_AUTHORISATIONS is read and every entry is validated…".
+- **CSP.** The Maps JS `connect-src` gains `data: blob:` in both `registers.ts` (the Express CSP) and `vercel.json`. The equality test is still green.
+  - Test: `headers.test.ts` › "R18: the operator connect-src allows data: and blob:…".
+- **R4 coverage.** One test iterates over every `CONTROL_ENDPOINTS` entry and fails if any is not exercised: 24 state-changing endpoints with exactly one record each, and the 2 audit read-outs with none. It uses a Google Routes stub, injected suggestions, and a small planner network for FEAT-006 approve/schedule/cancel.
+  - `createServer` accepts `schedulerClock`, so a second test drives the real ticker with a fake clock. A scheduled plan starts inside the ticker's `gateway.run` and gives exactly one `plan.apply` (actor `system`). In strict mode, `unmediated` is 0.
+  - Tests: `control.test.ts` › "R4: every registered control endpoint…" and "R4: the simulation ticker runs scheduled plans inside gateway.run…".
+- Still open (human decisions, not changed): H10-2 (truncation at the end of the file is not detectable across a restart), H10-3. Citizen KPIs (`networkSaturationPct` and the others) are network aggregates and still include Google-influenced load; they are not per-link Google values. Flagged for H10-1.

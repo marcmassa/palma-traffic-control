@@ -25,7 +25,7 @@ import { createProviderRegistry, type ProviderRegistry } from './providers/regis
 import { createLiveData, registerLiveDataRoutes } from './fusion/liveData.js';
 import { createSchemas } from './http/schemas.js';
 import { BODY_LIMIT, bodyErrorHandler, checkRequest, sendIssues, validate } from './http/validate.js';
-import { Scheduler } from './scheduler.js';
+import { Scheduler, type SchedulerClock } from './scheduler.js';
 import { Hub } from './ws/hub.js';
 import { Autopilot } from './planner/autopilot.js';
 import { ActionPlanner } from './planner/planner.js';
@@ -129,6 +129,8 @@ export interface CreateServerOptions {
   googleKey?: string;
   /** Run the 1 Hz simulation ticker (default false). */
   tick?: boolean;
+  /** Clock of the simulation ticker (tests drive the real tick path with a fake clock). */
+  schedulerClock?: SchedulerClock;
   /** Sync Google live traffic at start and every `googleRefreshSec` (default false; needs `googleKey`). */
   googleAutoSync?: boolean;
   /** Auto-sync period in seconds (0 = only once at start; minimum 60 otherwise). */
@@ -216,10 +218,12 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
   // FEAT-010: actuation gateway + audit trail; every control path goes through them (R1, R4).
   const audit = opts.audit ?? new AuditLog();
   const gateway = new ActuationGateway({ audit, strict: opts.strictActuation });
-  if (opts.actuationAuthorisations?.length) {
-    // No hardware connector exists yet: authorisations are only validated and logged (R2).
-    gateway.startConnectors([], opts.actuationAuthorisations);
-  }
+  // R2 (D10-4): no hardware connector exists yet, so configured authorisations are
+  // validated and logged at startup; invalid ones are refused (never kept for a connector).
+  const authorisations =
+    opts.actuationAuthorisations ??
+    (env.ACTUATION_AUTHORISATIONS ? loadAuthorisations(readAuthorisationsFile(env.ACTUATION_AUTHORISATIONS)) : []);
+  if (authorisations.length > 0) gateway.validateAuthorisations(authorisations);
   engine.setControlObserver({
     onControlChange: (key) => gateway.observeControlChange(key),
     onAutoBalance: (change) => noteAutoBalance(change),
@@ -376,15 +380,12 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
         avgWaitSeconds: kpis.avgWaitSeconds,
         networkSaturationPct: kpis.networkSaturationPct,
       },
-      segments: corridors.map(({ id, name, scope, path, currentLoadPct, travelTimeSec, googleRestricted }) => ({
-        id,
-        name,
-        scope,
-        path,
-        currentLoadPct,
-        travelTimeSec,
-        ...(googleRestricted ? { googleRestricted } : {}),
-      })),
+      // R12 (D10-2): Google-derived load and travel time never leave the server for restricted links.
+      segments: corridors.map(({ id, name, scope, path, currentLoadPct, travelTimeSec, googleRestricted }) =>
+        googleRestricted
+          ? { id, name, scope, path, googleRestricted }
+          : { id, name, scope, path, currentLoadPct, travelTimeSec }
+      ),
       attributions: [...attributions],
     };
     res.setHeader('Cache-Control', 'no-cache');
@@ -735,6 +736,7 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
         {
           hz: 1,
           maxLagSec: 5,
+          clock: opts.schedulerClock,
           broadcastMs: 500,
           broadcast: () => hub.broadcast(),
           onLag: (lagSec, dropped) => {
@@ -844,9 +846,7 @@ const defaultServer = createServer({
   auditExport: Boolean(process.env.VERCEL) && !process.env.AUDIT_LOG_PATH,
   auditRetentionYears: Number(process.env.AUDIT_RETENTION_YEARS ?? 2) || 2,
   pushRetentionDays: Number(process.env.PUSH_RETENTION_DAYS ?? 180) || 180,
-  actuationAuthorisations: loadAuthorisations(
-    process.env.ACTUATION_AUTHORISATIONS ? readAuthorisationsFile(process.env.ACTUATION_AUTHORISATIONS) : undefined
-  ),
+  // ACTUATION_AUTHORISATIONS (a JSON file) is read and validated by createServer (R2).
   googleSyncCooldownSec: Number(process.env.GOOGLE_SYNC_COOLDOWN_SEC ?? 0) || 0,
   googleKey: GOOGLE_SERVER_KEY,
   tick: RUNTIME,

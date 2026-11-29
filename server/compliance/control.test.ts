@@ -4,10 +4,13 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { createServer, type CreateServerOptions } from '../index.js';
 import { Autopilot } from '../planner/autopilot.js';
-import { plan, smallEngine, stepN } from '../planner/testkit.js';
+import { ActionPlanner } from '../planner/planner.js';
+import { forecastFor, plan, smallEngine, stepN } from '../planner/testkit.js';
+import type { SchedulerClock } from '../scheduler.js';
+import { formatMadridIso } from '../time/simClock.js';
 import { PalmaTrafficEngine } from '../trafficEngine.js';
 import { AuditLog } from './audit.js';
-import { sha256Hex } from './auth.js';
+import { buildAuthConfig, sha256Hex } from './auth.js';
 import { CONTROL_ENDPOINTS } from './registers.js';
 
 async function start(opts: Partial<CreateServerOptions> = {}) {
@@ -87,6 +90,187 @@ test('T16/R4: every successful control route appends exactly one chained record 
 
     assert.deepEqual(srv.audit.verify(), { ok: true });
     assert.equal(srv.gateway.unmediated, 0, 'no control change bypassed the gateway');
+  } finally {
+    await srv.close();
+  }
+});
+
+/** Matches a URL to its register entry (method + path pattern). */
+const endpointOf = (method: string, url: string) =>
+  CONTROL_ENDPOINTS.find(
+    (e) => e.method === method && new RegExp(`^${e.path.replace(/:[^/]+/g, '[^/]+')}$`).test(url.split('?')[0])
+  );
+
+test('R4: every registered control endpoint appends exactly one audit record on success (audit read-outs none)', async () => {
+  const covered = new Map<string, number>();
+  const realFetch = globalThis.fetch;
+  /** Calls one endpoint and checks the trail grew by exactly one record of that endpoint's action. */
+  const expectOne = async (
+    ctx: { srv: { audit: AuditLog }; base: string },
+    method: string,
+    url: string,
+    body?: unknown,
+    headers: Record<string, string> = {}
+  ) => {
+    const endpoint = endpointOf(method, url);
+    assert.ok(endpoint, `${method} ${url} is registered`);
+    const before = ctx.srv.audit.headSeq;
+    const res = await realFetch(`${ctx.base}${url}`, {
+      method,
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    const json = text ? JSON.parse(text) : null;
+    assert.ok(res.status < 300, `${method} ${url} → ${res.status} ${text.slice(0, 200)}`);
+    const added = ctx.srv.audit.list({ afterSeq: before });
+    const expected = endpoint!.method === 'GET' ? 0 : 1;
+    assert.equal(added.length, expected, `${method} ${url}: ${expected} record(s), got ${added.map((r) => r.action).join(',')}`);
+    if (expected) assert.equal(added[0].action, endpoint!.action);
+    covered.set(endpoint!.action, (covered.get(endpoint!.action) ?? 0) + 1);
+    return json;
+  };
+  const listen = async (srv: ReturnType<typeof createServer>) => {
+    await new Promise<void>((r) => srv.http.listen(0, '127.0.0.1', r));
+    return { srv, base: `http://127.0.0.1:${(srv.http.address() as AddressInfo).port}` };
+  };
+
+  // Part 1: the full network (signals, panels, diversions, incidents, suggestions, Google sync, calendar).
+  const engine = new PalmaTrafficEngine(false, { seed: 1 });
+  const a = await listen(
+    createServer({ engine, env: { AUTOPILOT_ALLOWED: '1' }, strictActuation: true, autopilot: new Autopilot({ enabled: false }) })
+  );
+  // Google Routes API stub: one 3-point route per corridor.
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes('routes.googleapis.com')) return realFetch(input, init);
+    const routes = [{ duration: '130s', staticDuration: '100s', distanceMeters: 1000, polyline: { encodedPolyline: '_p~iF~ps|U_ulLnnqC_mqNvxq`@' } }];
+    return new Response(JSON.stringify({ routes }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    const s = engine.getState();
+    const node = s.intersections[0];
+    const link = s.segments[0];
+    await expectOne(a, 'POST', `/api/intersections/${node.id}/timing`, { phaseDurations: { [node.phases[0].id]: node.phases[0].greenSeconds + 2 } });
+    await expectOne(a, 'POST', `/api/intersections/${node.id}/flush`, {});
+    await expectOne(a, 'POST', '/api/mode', { mode: 'adaptive' });
+    await expectOne(a, 'POST', '/api/optimize', {});
+    await expectOne(a, 'POST', '/api/panels/auto-overflow', {});
+    await expectOne(a, 'POST', `/api/panels/${s.panels[0].id}`, { diversionPct: 20, reason: 'Prueba' });
+    await expectOne(a, 'POST', '/api/scenario', { scenario: 'night-flow' });
+    await expectOne(a, 'POST', '/api/sim/control', { paused: true });
+    await expectOne(a, 'POST', '/api/autopilot', { enabled: false });
+    await expectOne(a, 'POST', '/api/clock', { iso: '2026-06-17T09:00:00+02:00' });
+    await expectOne(a, 'POST', '/api/forecast', {});
+    const diversion = (await expectOne(a, 'POST', '/api/plans', { targetLinkId: link.id })) as { id: string };
+    await expectOne(a, 'POST', `/api/plans/${encodeURIComponent(diversion.id)}/apply`);
+    await expectOne(a, 'POST', `/api/plans/${encodeURIComponent(diversion.id)}/revert`);
+    await expectOne(a, 'POST', '/api/incidents', { linkId: link.id, type: 'closure', durationMin: 10 });
+    await expectOne(a, 'DELETE', `/api/incidents/${engine.getIncidents()[0].id}`);
+    const incident = { source: 'dgt', linkId: link.id, type: 'capacity' as const, capacityFactor: 0.8, description: 'Obras', observedAt: Date.now() };
+    engine.setIncidentSuggestions([
+      { ...incident, externalId: 's1' },
+      { ...incident, externalId: 's2', linkId: s.segments[1].id },
+    ]);
+    const [first, second] = engine.getIncidentSuggestions();
+    await expectOne(a, 'POST', `/api/incident-suggestions/${first.id}/confirm`);
+    await expectOne(a, 'POST', `/api/incident-suggestions/${second.id}/dismiss`);
+    await expectOne(a, 'POST', '/api/google-traffic-sync', undefined, { 'x-google-maps-key': 'test-key' });
+    const surge = (await expectOne(a, 'POST', '/api/calendar', {
+      type: 'football',
+      startIso: '2026-06-17T08:00:00',
+      endIso: '2026-06-17T10:00:00',
+      originIds: ['pm-arago'],
+      multiplier: 2,
+    })) as { surge: { id: string } };
+    await expectOne(a, 'DELETE', `/api/calendar/${surge.surge.id}`);
+    await expectOne(a, 'GET', '/api/audit');
+    await expectOne(a, 'GET', '/api/audit/verify');
+    assert.deepEqual(a.srv.audit.verify(), { ok: true });
+    assert.equal(a.srv.gateway.unmediated, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+    await a.srv.close();
+  }
+
+  // Part 2: FEAT-006 plans need planner candidates (small network with a closure, as in the planner tests).
+  const small = smallEngine();
+  small.createIncident({ linkId: 'x-t', type: 'closure', capacityFactor: 0, source: 'operator' });
+  stepN(small, 60);
+  const planner = new ActionPlanner({ engine: small, horizonMin: 5 });
+  const [group] = planner.refresh(forecastFor(['t']));
+  const b = await listen(createServer({ engine: small, planner, env: {}, strictActuation: true }));
+  try {
+    const [c1, c2] = group.candidates.map((c) => c.id);
+    await expectOne(b, 'POST', `/api/plans/${encodeURIComponent(c1)}/approve`, {});
+    const future = formatMadridIso(small.getSimMs() + 600_000);
+    const sch = (await expectOne(b, 'POST', `/api/plans/${encodeURIComponent(c2)}/schedule`, { startIso: future })) as { plan: { id: string } };
+    await expectOne(b, 'DELETE', `/api/plans/scheduled/${sch.plan.id}`);
+    assert.deepEqual(b.srv.audit.verify(), { ok: true });
+    assert.equal(b.srv.gateway.unmediated, 0);
+  } finally {
+    await b.srv.close();
+  }
+
+  const missing = CONTROL_ENDPOINTS.filter((e) => !covered.has(e.action)).map((e) => `${e.method} ${e.path}`);
+  assert.deepEqual(missing, [], 'every registered control endpoint is exercised');
+});
+
+test('R4: the simulation ticker runs scheduled plans inside gateway.run: one record each, none unmediated', async () => {
+  // Fake scheduler clock: the real ticker code path of createServer, driven by the test.
+  let nowMs = 0;
+  const timers: Array<{ at: number; fn: () => void }> = [];
+  const clock: SchedulerClock = {
+    now: () => nowMs,
+    setTimeout: (fn, ms) => {
+      const t = { at: nowMs + ms, fn };
+      timers.push(t);
+      return t;
+    },
+    clearTimeout: (h) => {
+      const i = timers.indexOf(h as (typeof timers)[number]);
+      if (i >= 0) timers.splice(i, 1);
+    },
+  };
+  const advance = (ms: number) => {
+    const end = nowMs + ms;
+    for (;;) {
+      timers.sort((x, y) => x.at - y.at);
+      const next = timers[0];
+      if (!next || next.at > end) break;
+      timers.shift();
+      nowMs = next.at;
+      next.fn();
+    }
+    nowMs = end;
+  };
+  const small = smallEngine();
+  small.createIncident({ linkId: 'x-t', type: 'closure', capacityFactor: 0, source: 'operator' });
+  stepN(small, 60);
+  const planner = new ActionPlanner({ engine: small, horizonMin: 5 });
+  const [group] = planner.refresh(forecastFor(['t']));
+  const srv = createServer({
+    engine: small,
+    planner,
+    autopilot: new Autopilot({ enabled: false }),
+    env: {},
+    strictActuation: true,
+    tick: true,
+    schedulerClock: clock,
+    forecast: false,
+    planOnForecast: false,
+  });
+  try {
+    const start = formatMadridIso(small.getSimMs() + 5_000);
+    srv.gateway.run({ kind: 'system' }, () => planner.schedule(group.candidates[0].id, start, 'Marc'));
+    const before = srv.audit.headSeq;
+    advance(10_000); // 10 ticks at 1×: the plan starts in the ticker
+    const added = srv.audit.list({ afterSeq: before });
+    assert.deepEqual(added.map((r) => r.action), ['plan.apply'], 'exactly one record for the ticker action');
+    assert.deepEqual(added[0].actor, { kind: 'system' });
+    assert.ok(added[0].previous, 'previous values recorded');
+    assert.equal(srv.gateway.unmediated, 0, 'strict gateway: nothing ran outside gateway.run');
+    assert.deepEqual(srv.audit.verify(), { ok: true });
   } finally {
     await srv.close();
   }
@@ -232,4 +416,24 @@ test('design: when the audit store is not writable, control commands answer 503 
   } finally {
     await srv.close();
   }
+});
+
+test('D10-3/R16: a malformed OPERATOR_TOKENS entry is logged by index and reason only, never by any part of its value', () => {
+  const raw = 'Sup3rS3cretRawToken0123456789';
+  const roleRaw = 'operator:abcSecretPart98765';
+  const logs: string[] = [];
+  const cfg = buildAuthConfig(
+    { operatorTokens: `${raw}, ${roleRaw},supervisor:${sha256Hex('ok')}` },
+    (m) => logs.push(m)
+  );
+  const text = logs.join('\n');
+  assert.match(text, /Entrada 1 de OPERATOR_TOKENS/);
+  assert.match(text, /Entrada 2 de OPERATOR_TOKENS/);
+  // No substring of 3+ characters of either malformed value appears in the log.
+  for (const value of [raw, roleRaw.slice('operator:'.length)]) {
+    for (let i = 0; i + 3 <= value.length; i++) {
+      assert.ok(!text.includes(value.slice(i, i + 3)), `log leaks "${value.slice(i, i + 3)}"`);
+    }
+  }
+  assert.equal(cfg.tokens.length, 1, 'the valid entry is still accepted');
 });

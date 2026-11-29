@@ -54,3 +54,10 @@ test('T28/R18: vercel.json serves the static pages with the same headers', () =>
     assert.equal(get(source, 'X-Content-Type-Options'), 'nosniff');
   }
 });
+
+test('R18: the operator connect-src allows data: and blob: as the Maps JS CSP guide documents; the citizen one does not', () => {
+  const connect = (csp: string) => csp.split('; ').find((d) => d.startsWith('connect-src '))!.split(' ').slice(1);
+  const operator = connect(buildCsp('operator'));
+  assert.ok(operator.includes('data:') && operator.includes('blob:'), operator.join(' '));
+  assert.deepEqual(connect(buildCsp('citizen')), ["'self'"]);
+});

@@ -102,6 +102,7 @@ export class ActuationGateway {
   private readonly log: (message: string) => void;
   /** Control changes seen outside any gateway context. */
   unmediated = 0;
+  private authorisations: Array<Authorisation & { connector?: string }> = [];
 
   constructor(opts: GatewayOptions) {
     this.audit = opts.audit;
@@ -139,6 +140,32 @@ export class ActuationGateway {
       }
     }
     return started;
+  }
+
+  /**
+   * R2 at startup (D10-4): validates every configured authorisation and logs which are
+   * valid and which are refused (with the reasons). Only valid ones are returned and kept
+   * for connectors; an invalid one can never be used.
+   */
+  validateAuthorisations(authorisations: Array<Partial<Authorisation> & { connector?: string }>): Array<Authorisation & { connector?: string }> {
+    const valid: Array<Authorisation & { connector?: string }> = [];
+    authorisations.forEach((auth, i) => {
+      const problems = authorisationProblems(auth, this.now());
+      const label = `Autorización ${i + 1}${typeof auth?.resolutionRef === 'string' && auth.resolutionRef.trim() ? ` (${auth.resolutionRef.trim()})` : ''}`;
+      if (problems.length > 0) {
+        this.log(`[actuation] ${label} rechazada: ${problems.join('; ')}`);
+      } else {
+        this.log(`[actuation] ${label} válida: ${auth.authority}, ${auth.deviceIds!.length} dispositivos, hasta ${auth.validTo}`);
+        valid.push(auth as Authorisation & { connector?: string });
+      }
+    });
+    this.authorisations = valid;
+    return valid;
+  }
+
+  /** Authorisations that passed `validateAuthorisations`. */
+  validAuthorisations(): Array<Authorisation & { connector?: string }> {
+    return [...this.authorisations];
   }
 
   targetIds(): string[] {

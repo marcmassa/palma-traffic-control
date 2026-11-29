@@ -4,11 +4,14 @@ import type { AdvisoryRoute, CitizenAdvisory, CorridorSegment, LatLng, NetworkKP
 
 export const CITIZEN_VIEW_PATH = '/ciutada/';
 
-export type CitizenCorridor = Pick<
-  CorridorSegment,
-  'id' | 'name' | 'scope' | 'path' | 'currentLoadPct' | 'travelTimeSec'
-> & {
-  /** FEAT-010 R12: live value includes Google data; the (non-Google) citizen map draws it neutral. */
+export type CitizenCorridor = Pick<CorridorSegment, 'id' | 'name' | 'scope' | 'path'> & {
+  /**
+   * Load and travel time; omitted for `googleRestricted` links (FEAT-010 R12: the citizen
+   * page has no Google map, so Google-derived values are not shown anywhere on it).
+   */
+  currentLoadPct?: number;
+  travelTimeSec?: number;
+  /** FEAT-010 R12: live value includes Google data; the (non-Google) citizen page shows "sin dato". */
   googleRestricted?: boolean;
 };
 

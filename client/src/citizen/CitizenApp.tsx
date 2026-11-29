@@ -26,6 +26,8 @@ import { PushNoticeDialog } from './PushNoticeDialog';
 import { Attributions, LegalLinks, SimulationDisclosure } from '../compliance/SimulationDisclosure';
 
 const ROADS_COLLAPSED = 6;
+/** Neutral dot for links whose value is withheld (FEAT-010 R12); same grey as the map. */
+const NO_DATA_COLOR = '#64748b';
 
 const LEVEL_LABEL: Record<TrafficLevel, string> = {
   fluid: 'Fluido',
@@ -278,7 +280,9 @@ export function CitizenApp() {
   const diversionList = state.advisories.filter((a) => a.kind === 'diversion');
   const affectedIds = new Set(mainAdvisories.flatMap((a) => a.affectedSegmentId ?? []));
   const alternativeIds = new Set(diversionList.flatMap((a) => a.alternativeSegmentId ?? []));
-  const roads = [...state.segments].sort((a, b) => b.currentLoadPct - a.currentLoadPct);
+  // R12: links without a value (Google-derived, withheld) go last, as "sin dato".
+  const shownLoad = (s: (typeof state.segments)[number]) => (s.googleRestricted ? undefined : s.currentLoadPct) ?? -1;
+  const roads = [...state.segments].sort((a, b) => shownLoad(b) - shownLoad(a));
   const visibleRoads = showAllRoads ? roads : roads.slice(0, ROADS_COLLAPSED);
   return (
     <>
@@ -439,13 +443,19 @@ export function CitizenApp() {
         <h2 id="cz-roads-title">Vías más cargadas</h2>
         <ul className="cz-roads">
           {visibleRoads.map((seg) => {
-            const level = trafficLevelFromLoad(seg.currentLoadPct);
+            const load = seg.googleRestricted ? undefined : seg.currentLoadPct;
+            const time = seg.googleRestricted ? undefined : seg.travelTimeSec;
             return (
               <li key={seg.id}>
-                <span className="cz-road-dot" style={{ background: loadColor(seg.currentLoadPct) }} />
+                <span
+                  className="cz-road-dot"
+                  style={{ background: load === undefined ? NO_DATA_COLOR : loadColor(load) }}
+                />
                 <span className="cz-road-name">{seg.name}</span>
                 <span className="cz-road-state">
-                  {LEVEL_LABEL[level]} · {Math.max(1, Math.round(seg.travelTimeSec / 60))} min
+                  {load === undefined || time === undefined
+                    ? 'sin dato'
+                    : `${LEVEL_LABEL[trafficLevelFromLoad(load)]} · ${Math.max(1, Math.round(time / 60))} min`}
                 </span>
               </li>
             );

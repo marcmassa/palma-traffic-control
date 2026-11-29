@@ -48,7 +48,8 @@ const GOOGLE_MAPS_JS_CSP: CspSources = {
   style: ['https://fonts.googleapis.com'],
   img: ['https://*.googleapis.com', 'https://*.gstatic.com', 'https://*.google.com', 'https://*.googleusercontent.com'],
   font: ['https://fonts.gstatic.com'],
-  connect: ['https://*.googleapis.com', 'https://*.google.com', 'https://*.gstatic.com'],
+  // `data:` and `blob:` are in Google's documented connect-src for Maps JS (review CSP note).
+  connect: ['https://*.googleapis.com', 'https://*.google.com', 'https://*.gstatic.com', 'data:', 'blob:'],
   frame: ['https://*.google.com'],
   worker: ['blob:'],
 };

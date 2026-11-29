@@ -87,3 +87,30 @@ test('T30/R20: a new control endpoint without register entry or audit rule fails
   );
   assert.deepEqual(noRule, ['POST /api/mode: acción signal.unaudited sin regla de auditoría']);
 });
+
+test('D10-2/R12: /api/citizen/state omits Google-derived load and travel time for Google-fed links', async () => {
+  const engine = new PalmaTrafficEngine(false, { seed: 1 });
+  const [googleLink, tomtomLink] = engine.getState().segments;
+  engine.applyLiveFactors([
+    { linkId: googleLink.id, source: 'fused', speedRatio: 0.4, confidence: 1, disputed: false, sources: ['google', 'here'] },
+    { linkId: tomtomLink.id, source: 'fused', speedRatio: 0.6, confidence: 1, disputed: false, sources: ['tomtom'] },
+  ]);
+  const srv = createServer({ engine, env: {} });
+  await new Promise<void>((r) => srv.http.listen(0, r));
+  try {
+    const { port } = srv.http.address() as { port: number };
+    const state = (await (await fetch(`http://127.0.0.1:${port}/api/citizen/state`)).json()) as {
+      segments: Array<Record<string, unknown>>;
+    };
+    const g = state.segments.find((s) => s.id === googleLink.id)!;
+    assert.equal(g.googleRestricted, true);
+    assert.ok(!('currentLoadPct' in g), 'no Google-derived load');
+    assert.ok(!('travelTimeSec' in g), 'no Google-derived travel time');
+    const t = state.segments.find((s) => s.id === tomtomLink.id)!;
+    assert.ok(!('googleRestricted' in t));
+    assert.equal(typeof t.currentLoadPct, 'number', 'other providers may be shown');
+    assert.equal(typeof t.travelTimeSec, 'number');
+  } finally {
+    await srv.close();
+  }
+});

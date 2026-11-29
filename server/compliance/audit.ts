@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 
 /**
  * FEAT-010 R4–R6: append-only, SHA-256 hash-chained audit trail of control actions.
@@ -13,6 +14,10 @@ import path from 'node:path';
  *
  * Storage: a JSONL file at `AUDIT_LOG_PATH` (one record per line, appended), or memory
  * (Vercel: stateless functions cannot keep a file; records are exported to the log).
+ * In file mode the file is the trail: memory only keeps a bounded tail for reads, and
+ * verification and retention stream the whole file, so no record is ever dropped (D10-1).
+ * The chain anchor of the file's first record (genesis unless the file was trimmed by
+ * an administrator) is persisted next to it in `<file>.anchor.json`.
  */
 
 export type Role = 'viewer' | 'operator' | 'supervisor';
@@ -59,26 +64,82 @@ export function hashRecord(rec: Omit<AuditRecord, 'hash'>): string {
   return crypto.createHash('sha256').update(canonicalJSON(rec)).digest('hex');
 }
 
-/** Chain head of a sequence of records that starts after `anchor`. */
-function verifyChain(records: readonly AuditRecord[], anchor: { seq: number; hash: string }): VerifyResult {
+type Anchor = { seq: number; hash: string };
+
+/** Incremental chain check: feed records in order; returns the first broken seq, or null. */
+function chainChecker(anchor: Anchor): { push(rec: AuditRecord): number | null; readonly lastSeq: number } {
   let prevHash = anchor.hash;
   let expectedSeq = anchor.seq + 1;
+  return {
+    push(rec) {
+      const { hash, ...rest } = rec;
+      if (rec.seq !== expectedSeq || rec.prevHash !== prevHash || hashRecord(rest) !== hash) {
+        // A removed record shows up at the record after the gap.
+        return rec.seq !== expectedSeq ? expectedSeq : rec.seq;
+      }
+      prevHash = hash;
+      expectedSeq++;
+      return null;
+    },
+    get lastSeq() {
+      return expectedSeq - 1;
+    },
+  };
+}
+
+/** Chain head of a sequence of records that starts after `anchor`. */
+function verifyChain(records: readonly AuditRecord[], anchor: Anchor): VerifyResult {
+  const check = chainChecker(anchor);
   for (const rec of records) {
-    const { hash, ...rest } = rec;
-    if (rec.seq !== expectedSeq || rec.prevHash !== prevHash || hashRecord(rest) !== hash) {
-      // A removed record shows up at the record after the gap.
-      return { ok: false, brokenAt: rec.seq !== expectedSeq ? expectedSeq : rec.seq };
-    }
-    prevHash = hash;
-    expectedSeq++;
+    const brokenAt = check.push(rec);
+    if (brokenAt !== null) return { ok: false, brokenAt };
   }
   return { ok: true };
+}
+
+/** Streams a text file line by line without holding it in memory. False if it cannot be opened. */
+function forEachLine(filePath: string, cb: (line: string) => void): boolean {
+  let fd: number;
+  try {
+    fd = fs.openSync(filePath, 'r');
+  } catch {
+    return false;
+  }
+  try {
+    const buf = Buffer.alloc(1 << 20);
+    const decoder = new StringDecoder('utf8');
+    let rest = '';
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, null);
+      if (n === 0) break;
+      const lines = (rest + decoder.write(buf.subarray(0, n))).split('\n');
+      rest = lines.pop() ?? '';
+      for (const line of lines) cb(line);
+    }
+    rest += decoder.end();
+    if (rest) cb(rest);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return true;
+}
+
+function parseLine(line: string): AuditRecord | null {
+  if (!line.trim()) return null;
+  try {
+    return JSON.parse(line) as AuditRecord;
+  } catch {
+    return null; // A malformed line is skipped; verify() then reports the gap.
+  }
 }
 
 export interface AuditLogOptions {
   /** JSONL file; omitted = memory only. */
   filePath?: string;
-  /** Memory cap: oldest records are dropped (the chain re-anchors on the last dropped one). */
+  /**
+   * Memory cap: oldest records leave memory (the in-memory chain re-anchors on the last
+   * one dropped). In file mode they stay in the file; memory is only a read cache.
+   */
   maxRecords?: number;
   now?: () => Date;
 }
@@ -92,7 +153,11 @@ export class AuditUnavailableError extends Error {
 export class AuditLog {
   private records: AuditRecord[] = [];
   /** Last record before `records[0]` (dropped by the memory cap), or the genesis. */
-  private anchor = { seq: 0, hash: GENESIS_HASH };
+  private anchor: Anchor = { seq: 0, hash: GENESIS_HASH };
+  /** File mode: the anchor of the file's first record (persisted in `<file>.anchor.json`). */
+  private fileAnchor: Anchor = { seq: 0, hash: GENESIS_HASH };
+  /** File mode: records in the file (memory keeps only the tail). */
+  private total = 0;
   private readonly filePath?: string;
   private readonly maxRecords: number;
   private readonly now: () => Date;
@@ -147,27 +212,58 @@ export class AuditLog {
       }
     }
     this.records.push(rec);
-    if (this.records.length > this.maxRecords) {
-      const dropped = this.records.splice(0, this.records.length - this.maxRecords);
-      const lastDropped = dropped.at(-1)!;
-      this.anchor = { seq: lastDropped.seq, hash: lastDropped.hash };
-    }
+    this.total++;
+    this.trimTail();
     return structuredClone(rec);
   }
 
-  /** R5: recomputes the chain; reports the first altered or missing record. */
+  /** Keeps memory at `maxRecords`, re-anchoring the in-memory chain on the last record dropped. */
+  private trimTail(): void {
+    if (this.records.length <= this.maxRecords) return;
+    const dropped = this.records.splice(0, this.records.length - this.maxRecords);
+    const lastDropped = dropped.at(-1)!;
+    this.anchor = { seq: lastDropped.seq, hash: lastDropped.hash };
+  }
+
+  /**
+   * R5: recomputes the chain; reports the first altered or missing record. In file mode
+   * the whole file is checked from its persisted anchor, and records this process wrote
+   * that are no longer in the file count as removed.
+   */
   verify(): VerifyResult {
-    return verifyChain(this.records, this.anchor);
+    if (!this.filePath) return verifyChain(this.records, this.anchor);
+    const check = chainChecker(this.fileAnchor);
+    let brokenAt: number | null = null;
+    forEachLine(this.filePath, (line) => {
+      if (brokenAt !== null) return;
+      const rec = parseLine(line);
+      if (rec) brokenAt = check.push(rec);
+    });
+    if (brokenAt !== null) return { ok: false, brokenAt };
+    if (check.lastSeq < this.headSeq) return { ok: false, brokenAt: check.lastSeq + 1 };
+    return { ok: true };
   }
 
   list(opts: { afterSeq?: number; limit?: number } = {}): AuditRecord[] {
     const after = opts.afterSeq ?? 0;
+    if (this.filePath && after < this.anchor.seq) {
+      // Older than the memory tail: read them from the file (bounded by `limit` when given).
+      const rows: AuditRecord[] = [];
+      forEachLine(this.filePath, (line) => {
+        const rec = parseLine(line);
+        if (!rec || rec.seq <= after) return;
+        rows.push(rec);
+        if (opts.limit && rows.length > 2 * opts.limit) rows.splice(0, rows.length - opts.limit);
+      });
+      return opts.limit ? rows.slice(-opts.limit) : rows;
+    }
     const rows = this.records.filter((r) => r.seq > after);
     return structuredClone(opts.limit ? rows.slice(-opts.limit) : rows);
   }
 
+  /** Records in the trail: the whole file in file mode, the memory window otherwise. */
   get size(): number {
-    return this.records.length;
+    return this.filePath ? this.total : this.records.length;
   }
 
   get headSeq(): number {
@@ -192,6 +288,7 @@ export class AuditLog {
     const cutoff = new Date(now);
     cutoff.setUTCFullYear(cutoff.getUTCFullYear() - years);
     const cutoffMs = cutoff.getTime();
+    if (this.filePath) return this.applyRetentionFile(now, years, cutoff);
     let first = -1;
     let changed = 0;
     for (let i = 0; i < this.records.length; i++) {
@@ -211,7 +308,11 @@ export class AuditLog {
       this.records[i] = { ...body, hash: hashRecord(body) };
       prevHash = this.records[i].hash;
     }
-    this.rewriteFile();
+    this.appendRetentionRecord(now, years, changed, cutoff, oldHead);
+    return changed;
+  }
+
+  private appendRetentionRecord(now: Date, years: number, changed: number, cutoff: Date, oldHead: string): void {
     this.append({
       atIso: now.toISOString(),
       actor: { kind: 'system' },
@@ -220,36 +321,103 @@ export class AuditLog {
       previous: { headHash: oldHead },
       reason: `Retención de auditoría: identificadores de operador de más de ${years} años seudonimizados`,
     });
-    return changed;
   }
 
-  private rewriteFile(): void {
-    if (!this.filePath) return;
-    const tmp = `${this.filePath}.tmp`;
+  /**
+   * File mode retention (D10-1): streams the file into a temporary copy, pseudonymising
+   * old operator ids and re-hashing from the first changed record; every record is kept.
+   * A chain that is already broken is left untouched (re-hashing would hide the tampering).
+   */
+  private applyRetentionFile(now: Date, years: number, cutoff: Date): number {
+    const filePath = this.filePath!;
+    const cutoffMs = cutoff.getTime();
+    if (!fs.existsSync(filePath)) return 0;
+    const integrity = this.verify();
+    if (!integrity.ok) {
+      throw new AuditUnavailableError(
+        `Retención de auditoría no aplicada: la cadena está rota en el registro ${integrity.brokenAt}`
+      );
+    }
+    const tmp = `${filePath}.tmp`;
+    let changed = 0;
+    let oldHead = this.fileAnchor.hash;
+    let prevHash = this.fileAnchor.hash;
+    let fd: number | undefined;
     try {
-      fs.writeFileSync(tmp, this.records.map((r) => `${JSON.stringify(r)}\n`).join(''));
-      fs.renameSync(tmp, this.filePath);
+      fd = fs.openSync(tmp, 'w');
+      let batch = '';
+      const out = fd;
+      forEachLine(filePath, (line) => {
+        let rec = parseLine(line);
+        if (!rec) return;
+        oldHead = rec.hash;
+        const old = Date.parse(rec.atIso) < cutoffMs;
+        if (old && rec.actor.kind === 'operator' && rec.actor.id !== REDACTED_ID) {
+          rec = { ...rec, actor: { ...rec.actor, id: REDACTED_ID } };
+          changed++;
+        }
+        if (changed > 0) {
+          const { hash: _old, ...rest } = rec;
+          const body = { ...rest, prevHash };
+          rec = { ...body, hash: hashRecord(body) };
+        }
+        prevHash = rec.hash;
+        batch += `${JSON.stringify(rec)}\n`;
+        if (batch.length > 1 << 20) {
+          fs.writeSync(out, batch);
+          batch = '';
+        }
+      });
+      if (batch) fs.writeSync(out, batch);
+      fs.closeSync(fd);
+      fd = undefined;
+      if (changed === 0) {
+        fs.rmSync(tmp, { force: true });
+        return 0;
+      }
+      fs.renameSync(tmp, filePath);
+      this.writeAnchor(filePath);
     } catch (err) {
+      if (fd !== undefined) fs.closeSync(fd);
+      fs.rmSync(tmp, { force: true });
       this.failed = true;
       throw new AuditUnavailableError(`No se pudo reescribir el registro de auditoría: ${(err as Error).message}`);
     }
+    this.records = [];
+    this.anchor = this.fileAnchor;
+    this.total = 0;
+    this.load(filePath);
+    this.appendRetentionRecord(now, years, changed, cutoff, oldHead);
+    return changed;
   }
 
+  private anchorPath(filePath: string): string {
+    return `${filePath}.anchor.json`;
+  }
+
+  /** Persists the anchor of the file's first record, so a restart verifies from it. */
+  private writeAnchor(filePath: string): void {
+    fs.writeFileSync(this.anchorPath(filePath), `${JSON.stringify(this.fileAnchor)}\n`);
+  }
+
+  /** Streams the file: keeps the last `maxRecords` in memory, anchored on the record before them. */
   private load(filePath: string): void {
-    let text = '';
     try {
-      text = fs.readFileSync(filePath, 'utf8');
+      const saved = JSON.parse(fs.readFileSync(this.anchorPath(filePath), 'utf8')) as Anchor;
+      if (Number.isInteger(saved.seq) && saved.seq >= 0 && /^[0-9a-f]{64}$/.test(saved.hash)) this.fileAnchor = saved;
     } catch {
-      return; // created on the first append
+      // No anchor file: the trail starts at the genesis.
     }
-    for (const line of text.split('\n')) {
-      if (!line.trim()) continue;
-      try {
-        this.records.push(JSON.parse(line) as AuditRecord);
-      } catch {
-        // A malformed line is kept out of memory; verify() then reports the gap.
-      }
-    }
+    this.anchor = this.fileAnchor;
+    forEachLine(filePath, (line) => {
+      const rec = parseLine(line);
+      if (!rec) return;
+      this.records.push(rec);
+      this.total++;
+      // Trim in chunks so loading stays linear.
+      if (this.records.length > 2 * this.maxRecords) this.trimTail();
+    });
+    this.trimTail();
   }
 
   /** Timestamp source shared with callers that build records. */

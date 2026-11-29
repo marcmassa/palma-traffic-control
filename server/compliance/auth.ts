@@ -45,14 +45,24 @@ const operatorIdOf = (role: Role, hash: string) => `${role}-${hash.slice(0, 8)}`
 export function parseOperatorTokens(raw: string | undefined): { tokens: TokenEntry[]; errors: string[] } {
   const tokens: TokenEntry[] = [];
   const errors: string[] = [];
-  for (const part of (raw ?? '').split(',')) {
-    const entry = part.trim();
+  const parts = (raw ?? '').split(',');
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i].trim();
     if (!entry) continue;
     const sep = entry.indexOf(':');
     const role = entry.slice(0, sep).trim().toLowerCase() as Role;
     const hash = entry.slice(sep + 1).trim().toLowerCase();
-    if (sep < 0 || !(role in ROLE_RANK) || !/^[0-9a-f]{64}$/.test(hash)) {
-      errors.push(`Entrada de OPERATOR_TOKENS inválida (formato rol:sha256): ${entry.slice(0, 12)}…`);
+    // Never log any part of the value: an administrator may have pasted a raw token (D10-3).
+    const reason =
+      sep < 0
+        ? 'falta el separador «:»'
+        : !(role in ROLE_RANK)
+          ? 'rol desconocido'
+          : !/^[0-9a-f]{64}$/.test(hash)
+            ? 'el hash no es un SHA-256 hexadecimal de 64 caracteres'
+            : '';
+    if (reason) {
+      errors.push(`Entrada ${i + 1} de OPERATOR_TOKENS inválida (formato rol:sha256): ${reason}`);
       continue;
     }
     tokens.push({ role, hash, id: operatorIdOf(role, hash) });

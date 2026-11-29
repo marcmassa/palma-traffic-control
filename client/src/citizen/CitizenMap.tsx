@@ -93,7 +93,7 @@ export function CitizenMap({ scope, segments, affectedIds, alternativeIds }: Cit
             <polyline
               className="cz-map-road"
               points={points}
-              stroke={seg.googleRestricted ? '#64748b' : loadColor(seg.currentLoadPct)}
+              stroke={seg.googleRestricted || seg.currentLoadPct === undefined ? '#64748b' : loadColor(seg.currentLoadPct)}
               strokeWidth={isAlternative || isAffected ? 4.5 : 2.6}
               strokeDasharray={isAffected ? '7 5' : undefined}
             />

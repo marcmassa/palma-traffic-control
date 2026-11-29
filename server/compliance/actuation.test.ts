@@ -1,6 +1,7 @@
 /** FEAT-010 T14 — advisory-only boundary and authorised actuation (R1, R2). */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createServer } from '../index.js';
@@ -108,4 +109,30 @@ test('T14/R1: engine control mutators are called only from gateway-mediated modu
   };
   walk(path.join(root, 'server'));
   assert.deepEqual(offenders, []);
+});
+
+test('D10-4/R2: ACTUATION_AUTHORISATIONS is read and every entry is validated and logged at startup; invalid ones are refused', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxffic-auth-'));
+  const file = path.join(dir, 'authorisations.json');
+  const farFuture = { ...VALID, resolutionRef: 'RES-OK', validFrom: '2020-01-01', validTo: '2099-01-01' };
+  fs.writeFileSync(file, JSON.stringify([farFuture, { ...VALID, resolutionRef: 'RES-EXPIRED', validTo: '2021-01-01', validFrom: '2020-01-01' }, { authority: 'Empresa X' }]));
+  const logs: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void logs.push(args.map(String).join(' '));
+  try {
+    const srv = createServer({ engine: new PalmaTrafficEngine(false, { seed: 1 }), env: { ACTUATION_AUTHORISATIONS: file } });
+    try {
+      const text = logs.join('\n');
+      assert.match(text, /Autorización 1 \(RES-OK\) válida/);
+      assert.match(text, /Autorización 2 \(RES-EXPIRED\) rechazada: autorización fuera de su periodo de validez/);
+      assert.match(text, /Autorización 3 rechazada: autoridad competente desconocida[^\n]*dispositivos[^\n]*resolución/);
+      assert.deepEqual(srv.gateway.validAuthorisations().map((a) => a.resolutionRef), ['RES-OK']);
+      assert.deepEqual(srv.gateway.targetIds(), ['simulation'], 'no connector is started');
+    } finally {
+      await srv.close();
+    }
+  } finally {
+    console.error = original;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
