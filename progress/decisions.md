@@ -40,3 +40,11 @@ Append-only log of architectural decisions.
 ## 2026-11-29 (c) — Decision (MarcMassa)
 
 - **Citizen advisories (FEAT-010 R12/R13):** `/api/citizen`, `/api/citizen/state` and push wake-ups use the simulation-only twin (diversions and bottlenecks from its state); no Google `live-jam` advisory or Google delay on the citizen page; real incidents only from non-Google providers (TomTom, DGT…) after operator confirmation, with provider attribution. The operator page keeps the fused data.
+
+## 2026-11-30 — FEAT-009 maritime-traffic (MarcMassa)
+
+- Amend the spec before approval with FEAT-010 compliance (R17–R22: pseudonymised pleasure-craft
+  identifiers, in-memory positions, provider register, citizen page arrivals only, audit) and
+  signals prepared before docking.
+- Provider aisstream.io (server-side `AISSTREAM_API_KEY`; scheduled-calls fallback without key).
+- Ports: Palma and Alcúdia.

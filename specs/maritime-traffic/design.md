@@ -31,6 +31,10 @@ ships or beacons.
 | `client/src/components/*Map*.tsx` | modify | Maritime layer with LOD and label placement (R5) |
 | `server/maritime/*.test.ts` | create | Fixture-based tests per R |
 | `.env.example` | modify | `AIS_PROVIDER`, `AISSTREAM_API_KEY` |
+| `server/maritime/privacy.ts` | create | Per-day pseudonyms for non-commercial vessels, retention (R17, R18) |
+| `server/compliance/registers.ts`, `docs/legal/*` | modify | aisstream.io in provider register and record of processing (R19) |
+| `server/planner/generators.ts` | modify | Arrival-triggered signal-plan candidates for port exits (R21) |
+| `client/src/citizen/**` | modify | Expected ferry/cruise arrivals and road impact only (R20) |
 
 ## Signatures and Structures
 
@@ -74,6 +78,15 @@ fallback: no data 10 min → scheduled calls drive the bridge; maritime.source =
 | Invalid report | Discarded and counted (R4) |
 | Unknown destination text | ETA only by course rule; no surge if no port matches |
 | Key rejected | Status `down`, event without key text (R2) |
+
+## Compliance amendment (2026-11-30)
+
+Pseudonyms are HMAC-SHA256(daily key, MMSI) truncated, with the daily key held
+in memory only and rotated at local midnight, so identifiers cannot be linked
+across days (R17). Commercial vessels (ferry, passenger, cargo, tanker) keep
+their public name and MMSI because they are not personal data. Maritime actions
+go through the FEAT-010 actuation gateway as actor `maritime` (R22). The citizen
+page receives a dedicated `arrivals` list computed server-side (R20).
 
 ## Discarded Alternative
 

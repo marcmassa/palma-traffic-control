@@ -173,11 +173,18 @@
       "title": "Maritime traffic layer from AIS (vessels and connected beacons)",
       "description": "Add the Bay of Palma and the island's ports to the same control room. Ingest live AIS over the network: vessel positions, course, speed, type and destination, plus the status of AIS-equipped aids to navigation (connected beacons and buoys). Show vessels, beacons, port approaches and anchorages on both maps; detect arrivals and compute ETAs for ferries and cruise ships at Palma, Alcudia and other ports; raise alerts for congestion in the approach channel, anchorage occupancy, close-quarters situations and a beacon that stops reporting or is off position. Feed each predicted arrival (ferry vehicle discharge, cruise passenger wave) into the road demand forecast (FEAT-005) and the action planner (FEAT-006) so signal and diversion plans are ready before the ship docks. Advisory only: the app does not command vessels or beacons; orders stay with the port authority. Provider key stays server-side; fall back to scheduled port calls when no AIS feed is available.",
       "type": "feat",
-      "status": "spec_ready",
+      "status": "in_progress",
       "sdd": true,
       "priority": "P2",
       "agent": "typescript-implementer",
-      "sprint": "S5"
+      "sprint": "S5",
+      "spec_approval": {
+        "spec_digest": "b66131c69f4c140fa9abb385d9d4bcb618f8ef60def847dce3cc3b3609ab89c9",
+        "task_digest": "98c1793b6d6d452a9bec7bab8c72b43e1e96d1e88e4bc63d7238dfb571284ddc",
+        "reviewer": "MarcMassa",
+        "evidence_ref": "Claude Code session 2026-11-30: answer 'Approve and implement' for amended FEAT-009 (progress/decisions.md)",
+        "assurance": "declared-unmanaged-no-roles"
+      }
     },
     {
       "id": "FEAT-010",

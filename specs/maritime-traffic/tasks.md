@@ -34,6 +34,16 @@
 - [ ] **T22** — No AIS for 10 min → scheduled calls drive surges; source `scheduled` _(R15)_
 - [ ] **T23** — Static check: no code path writes to the AIS socket except the subscription message _(R16)_
 
+## Amendment 2026-11-30 (compliance and signals)
+
+- [ ] **T28** — `privacy.ts`: daily pseudonyms for non-commercial vessels; no identifiers in logs/audit/API _(R17)_
+- [ ] **T29** — In-memory positions only; arrivals kept ≤ 30 days _(R18)_
+- [ ] **T30** — Provider register, record of processing, attribution, server-only connection _(R19)_
+- [ ] **T31** — Citizen page: expected ferry/cruise arrivals and road impact only _(R20)_
+- [ ] **T32** — Planner: signal-plan candidates for port exits when ETA < 45 min _(R21)_
+- [ ] **T33** — Maritime surges/forecasts/plans audited as actor `maritime` _(R22)_
+- [ ] **T34** — Tests for R17–R22 (pseudonym stability within a day and change across days; no identifier in logs/audit/API; no persistence; register/drift test; citizen payload; arrival-triggered candidates; audit records) _(R17–R22)_
+
 ## Closure
 
 - [ ] **T24** — Document traceability `R<n> ↔ test` in `progress/impl_maritime-traffic.md`
