@@ -1,167 +1,140 @@
-# System Design & Architecture
+# System Design & Architecture — Proxffic
 
-> **This file is a template.** Every section below is a guideline for
-> what to document when you adopt the Harness SDD framework in your project.
-> The content you see here describes the framework itself as an example.
-> When you start a new project, replace this content with your project's
-> actual architecture. Do not leave this file as a copy of the template.
->
-> This document serves as the primary "macro" source of truth for all
-> developers and AI agents. Agents read it before proposing feature designs.
+> Macro source of truth for agents and developers. Read it before writing a
+> `specs/<feature>/design.md`. A feature that must break a constraint below
+> documents the exception as a discarded alternative in its own design.
 
 ---
 
 ## 1. System Overview
 
-**What to write here:** 2-4 sentences describing what the system does, the
-problem it solves, and who uses it. Enough for an agent or new developer to
-understand the domain without reading the code.
+Proxffic is a smart-city traffic control room for Mallorca, focused on the
+inner city of Palma. It simulates the road network in real time, detects
+bottlenecks, regulates traffic signals, and redirects traffic onto alternative
+roads with variable message panels (PMV). Live traffic from Google Maps Platform
+(Maps JavaScript API and Routes API) calibrates the simulation when a key is
+configured; without a key the bundled network and scenarios keep the demo
+working offline.
 
-**Harness SDD (this template) example:**
-
-Harness SDD is a CLI-agnostic framework for running AI agent workflows on
-software projects. It solves the context and consistency problem: agents
-working without a structured environment hallucinate, lose context between
-sessions, and produce inconsistent results. The framework wraps any project
-with a canonical manifest (`agentic.json`), a Specification-Driven Development
-workflow, and a set of steering, hooks, and sub-agent definitions that give
-any AI agent a stable operating context from the first session.
-
-Target users: engineering teams adopting agentic AI workflows who want
-repeatability and traceability without modifying the underlying model.
+Users: traffic operators in a control room (desktop browser), citizens who
+follow diversions on a phone through the read-only citizen view (`/ciutada/`),
+and hackathon demo audiences. Reading and the citizen view (`/ciutada/`) are public;
+every control action needs an operator token (roles viewer/operator/supervisor,
+FEAT-010) and is written to a hash-chained audit trail.
 
 ---
 
 ## 2. Architectural Principles
 
-**What to write here:** 3-6 principles that constrain every architectural
-decision in this project. These are the non-negotiable properties of the system.
-
-**Harness SDD example:**
-
-- **CLI-agnostic**: the canonical manifest (`agentic.json`) is the single
-  source of truth. CLI-specific files (`opencode.json`, `GEMINI.md`, `.claude/`)
-  are generated artifacts — never edited by hand.
-- **Determinism**: the same manifest + same project root always produces
-  identical adapter output. The parity tests in `tests/` enforce this.
-- **Traceability**: every feature change goes through `spec → approve → implement → done`.
-  No code without a spec; no spec without human approval.
-- **Steering System**: agent behavior is directed via steering files in `steering/`
-  (global and per-role), declared in `agentic.json#steering[]`. See `AGENTS.md §0.5`.
-- **Hooks System**: SDD lifecycle transitions trigger hook scripts in `hooks/`
-  via `hooks/run-hooks.sh`. See `docs/sdd.md §7`.
-- **Backward compatibility**: schema changes to `agentic.json` must be optional
-  with safe defaults. Existing projects must not break on framework updates.
+- **Server-authoritative simulation**: the engine runs only on the server. The
+  browser renders state and sends commands; it never simulates.
+- **Deterministic engine**: the same initial state, commands and seed produce
+  the same trajectory. Forecasts and plan evaluation (FEAT-005/006) depend on it.
+- **Vehicle conservation** (from FEAT-002): every vehicle that enters the
+  network is either in it or has exited. No silent clamps.
+- **Graceful degradation**: every external data source is optional. With no
+  key, or with a provider down, the system keeps running on simulation alone
+  and says so in the UI.
+- **Secrets stay on the server**: provider keys are read from the environment
+  and never returned in an API response or WebSocket message.
+- **Operator in the loop**: automatic actions are visible, reversible and never
+  override an operator. Auto-balance is opt-in per panel. The rule-based autopilot
+  is ON by default (human decision 2026-11-28; `AUTOPILOT_ENABLED=0` disables it):
+  it acts only through engine commands, rolls back plans that underperform, and
+  holds off settings changed by an operator or owned by an operator-approved plan.
 
 ---
 
 ## 3. High-Level Architecture
 
-**What to write here:** the primary architectural pattern and a component
-diagram showing how the main pieces relate. Keep it at the conceptual level —
-boxes and arrows, not code.
-
-**Harness SDD example:**
-
 ### Pattern
 
-Multi-adapter renderer with a CLI-agnostic canonical manifest. The manifest
-drives all adapters; adapters are generated, never primary.
+Single Node.js process: an Express REST API for commands, a WebSocket for
+state streaming, and an in-memory simulation engine ticking once per second.
+A React SPA (Vite) consumes both.
 
 ### Component Diagram
 
 ```
-[agentic.json]  ←── canonical source of truth
-      │
-      ▼
-[render.py]  ─── stack detection ──► [project_detect rules]
-      │
-      ├──► [opencode.json]       ← OpenCode adapter
-      ├──► [GEMINI.md]           ← Gemini CLI adapter
-      └──► [.claude/] ← Claude Code adapter (AGENTS.md is its entry file)
-
-[subagents/]     ─── SUBAGENT.md (instructions) + SOUL.md (identity)
-[steering/]      ─── per-role behavior directives
-[hooks/]         ─── lifecycle automation (on_spec_created, on_feature_done, …)
-[specs/<feat>/]  ─── requirements.md + design.md + tasks.md (SDD artifacts)
-[progress/]      ─── session state, decisions, handoffs
+           Google Maps JS API (tiles, TrafficLayer)
+                       ▲
+┌──────────────────────┴───────────────────────┐
+│ client/ (React + Vite)                       │
+│  App ── GoogleMapsView | PalmaSimulationMap  │
+│      └─ IntersectionInspector (signals, PMV) │
+└───────▲────────────────────────┬─────────────┘
+        │ WS /ws (state)         │ REST /api/* (commands)
+┌───────┴────────────────────────▼─────────────┐
+│ server/index.ts (Express + ws)               │
+│   ├─ PalmaTrafficEngine (trafficEngine.ts)   │
+│   │    └─ network data (palmaNetwork.ts)     │
+│   └─ googleRoutes.ts ──► Google Routes API   │
+└──────────────────────────────────────────────┘
+shared/types.ts — wire contract between server and client
 ```
 
 ---
 
 ## 4. Key Components & Responsibilities
 
-**What to write here:** a table of the main components, what each one does,
-and which technology or tool implements it.
-
 | Component | Responsibility | Technology |
 |-----------|----------------|------------|
-| `agentic.json` | Canonical manifest: declares agents, skills, commands, steering, hooks | JSON |
-| `render.py` | Reads manifest, generates CLI adapters deterministically | Python 3 |
-| `bootstrap.sh` | CLI for render.py: render, validate, scaffold lifecycle management | Bash |
-| `check.sh` | Verification gateway: JSON validity, adapter parity, SDD integrity | Bash + Python |
-| `subagents/<name>/SUBAGENT.md` | Operational instructions for each agent role | Markdown |
-| `subagents/<name>/SOUL.md` | Identity, decision principles, and boundaries per agent | Markdown |
-| `steering/<name>.md` | Per-role behavior directives (project-level context) | Markdown |
-| `hooks/run-hooks.sh` | Executes lifecycle scripts at SDD transition points | Bash |
-| `specs/<feat>/` | SDD artifacts: requirements (EARS), design, tasks | Markdown |
-| `progress/` | Session state, decisions, progress log, handoffs | Markdown |
+| `server/trafficEngine.ts` | Signal timers, queues, corridor load, PMV diversion, KPIs, events | TypeScript |
+| `server/palmaNetwork.ts` | Static network: nodes, phases, corridors, PMV panels, scenarios, green-wave presets | TypeScript data |
+| `server/network/` | Road graph, conserving flow model, seeded RNG and panel diversion (FEAT-002); used by the engine | TypeScript |
+| `server/planner/` | Rule-based autopilot: candidate plans simulated on an engine clone, applied and rolled back (FEAT-006, in progress) | TypeScript |
+| `server/providers/`, `server/fusion/` | Traffic providers (Google, TomTom, HERE, DGT, weather) and per-segment fusion (FEAT-008, not wired to the server yet) | `fetch` |
+| `server/security/` | Redaction of secrets in logs and errors | TypeScript |
+| `server/googleRoutes.ts` | Routes API client: real road geometry, live speed spans, delay factors | `fetch` |
+| `server/index.ts` | REST commands, WebSocket broadcast, 1 Hz ticker, Google auto-sync | Express 4, `ws` |
+| `shared/types.ts` | Types shared by server and client (`SimulationState` and friends) | TypeScript |
+| `client/src/App.tsx` | Layout, KPIs, toolbar, WS connection, live-sync status | React 19 |
+| `client/src/components/GoogleMapsView.tsx` | Google basemap, TrafficLayer, corridors, markers with zoom LOD | Maps JS API |
+| `client/src/components/PalmaSimulationMap.tsx` | Offline SVG map, island→street zoom, clustering, label collision | SVG |
+| `client/src/components/IntersectionInspector.tsx` | Signal timing, PMV control, KPI history, event log | React |
+| `client/src/citizen/` | Citizen view: live advisories, notifications, handoff to Google Maps and Apple Maps | React, service worker |
+| `shared/citizen.ts` | Pure helpers for the citizen view: map links, new-advisory diffing, notification payloads | TypeScript |
+| `server/webPush.ts` | Optional background Web Push (VAPID), in-memory subscriptions | `node:crypto` |
+| `api/index.ts` | Vercel Function entry: re-exports the HTTP server for `/api/*` and `/ws` | Vercel Functions |
+| `server/trafficEngine.test.ts` | Engine and Google parsing tests | `node:test` via `tsx` |
 
 ---
 
 ## 5. Data Flow & Integration
 
-**What to write here:** how data flows through the system, how components
-communicate, and how external integrations are handled.
-
-**Harness SDD example:**
-
-The framework has no runtime data flow — it is a static configuration system.
-The flow is build-time and session-time:
-
-**Build-time (developer runs bootstrap):**
 ```
-Edit agentic.json → bootstrap.sh <cli> → render.py reads manifest
-→ writes CLI-specific adapter files → check.sh validates consistency
+setInterval 1 s ─► engine.step(speedMultiplier × 1 s) ─► broadcast full state (WS)
+REST command ────► engine mutation ─► broadcast ─► JSON response with state
+Google sync (manual / every GOOGLE_TRAFFIC_REFRESH_SEC) ─► Routes API × corridors
+   ─► engine.applyGoogleLiveData() ─► path snapped to real road + delay factor
 ```
 
-**Session-time (agent reads context):**
-```
-Agent starts → reads AGENTS.md (navigation) → reads GEMINI.md where the CLI needs one (instructions)
-→ reads feature_list.json (active feature) → reads progress/current.md (session state)
-→ reads specs/<feat>/tasks.md (what to do) → executes → check.sh validates
-```
-
-**Lifecycle hooks (SDD transitions):**
-```
-/spec → hooks/run-hooks.sh on_spec_created → custom scripts in hooks/
-/approve → on_spec_approved → ...
-/implement → on_implementation_start / on_implementation_complete → ...
-/done → on_review_complete / on_feature_done → ...
-```
+- Corridor geometry: schematic paths in `palmaNetwork.ts` are the Google
+  request vias; the snapped geometry replaces `path` in state.
+- Citizen advisories are derived from engine state (active diversions with
+  their trigger, real Google jams, bottlenecks) and travel in the same state.
+- Deployment: Vercel serves `dist/client` as static files and one function for
+  `/api/*` and `/ws`. State lives in that function instance, so it resets when
+  the instance is recycled and is not shared between instances.
+- Known limit: the full state (including snapped geometry) is broadcast every
+  second (~272 KB/s per client). FEAT-007 replaces it with deltas.
 
 ---
 
 ## 6. Global Constraints
 
-**What to write here:** hard technical constraints that every agent and
-developer must respect. Things that cannot be negotiated at the feature level.
-
-**Harness SDD example:**
-
-- **No hand-editing generated files**: `opencode.json`, `GEMINI.md`,
-  `.claude/`, `.gemini/` are generated. Edit `agentic.json` and re-render.
-- **check.sh is the gateway**: no feature is `done` unless `check.sh` exits 0.
-- **One feature `in_progress` at a time**: enforced by `check.sh` and `feature_list.json`.
-- **Spec before code**: features with `sdd: true` require human-approved spec
-  before implementation begins. No exceptions.
-- **Python 3.8+**: `render.py` requires Python 3.8 or later. No external
-  dependencies beyond the standard library.
-
----
-
-> **Note to AI agents:** Before proposing a feature-specific design in
-> `specs/<feature>/design.md`, read this document to ensure the proposal
-> aligns with the principles and constraints defined here. If a feature
-> requires violating a constraint, document the justified exception in
-> the feature's `design.md` as a discarded alternative section.
+- **Validation gate**: `npm test`, `npm run typecheck` and `npm run build` pass,
+  and `./check.sh` exits 0, before a feature is `done`.
+- **No new runtime service**: no database, queue or second process without a
+  design that justifies it; state lives in memory.
+- **Wire contract**: every server↔client type lives in `shared/types.ts`.
+  New fields are optional or defaulted so an older client still renders.
+- **External calls only from the server** (except the Maps JS basemap), with
+  a timeout and bounded concurrency, and only when a key is configured.
+- **Tick budget**: one simulated second takes under 50 ms on the reference
+  network, so 5× speed stays real time (target measured in FEAT-007).
+- **Language**: UI text in Spanish (Catalan street and place names kept);
+  code, specs and identifiers in English.
+- **Spec before code** for `sdd: true` features. Up to 8 features may be
+  `in_progress` at once (`feature_list.json#rules.maxConcurrent`); each sub-agent
+  owns its files in the shared working tree.

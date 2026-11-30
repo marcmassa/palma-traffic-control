@@ -1,0 +1,140 @@
+{
+ "sourceUpdated": "2026-11-28T11:40:12Z",
+ "results": [
+  {
+   "location": {
+    "description": "Avinguda Gabriel Alomar",
+    "length": 820.0,
+    "shape": {
+     "links": [
+      {
+       "points": [
+        {
+         "lat": 39.57002,
+         "lng": 2.6502
+        },
+        {
+         "lat": 39.57003,
+         "lng": 2.653
+        }
+       ],
+       "length": 240.0
+      },
+      {
+       "points": [
+        {
+         "lat": 39.57003,
+         "lng": 2.653
+        },
+        {
+         "lat": 39.57001,
+         "lng": 2.6585
+        }
+       ],
+       "length": 470.0
+      }
+     ]
+    }
+   },
+   "currentFlow": {
+    "speed": 8.3,
+    "speedUncapped": 8.6,
+    "freeFlow": 13.9,
+    "jamFactor": 3.9,
+    "confidence": 0.92,
+    "traversability": "open"
+   }
+  },
+  {
+   "location": {
+    "description": "Avinguda Gabriel Alomar",
+    "length": 820.0,
+    "shape": {
+     "links": [
+      {
+       "points": [
+        {
+         "lat": 39.56987,
+         "lng": 2.6585
+        },
+        {
+         "lat": 39.56986,
+         "lng": 2.651
+        }
+       ],
+       "length": 640.0
+      }
+     ]
+    }
+   },
+   "currentFlow": {
+    "speed": 12.5,
+    "speedUncapped": 12.5,
+    "freeFlow": 13.9,
+    "jamFactor": 1.0,
+    "confidence": 0.85,
+    "traversability": "open"
+   }
+  },
+  {
+   "location": {
+    "description": "Carrer d'Arag\u00f3",
+    "length": 900.0,
+    "shape": {
+     "links": [
+      {
+       "points": [
+        {
+         "lat": 39.581,
+         "lng": 2.64
+        },
+        {
+         "lat": 39.588,
+         "lng": 2.6401
+        }
+       ],
+       "length": 780.0
+      }
+     ]
+    }
+   },
+   "currentFlow": {
+    "speed": 0.0,
+    "freeFlow": 11.1,
+    "jamFactor": 10.0,
+    "confidence": 0.7,
+    "traversability": "closed"
+   }
+  },
+  {
+   "location": {
+    "description": "Far away road",
+    "length": 500.0,
+    "shape": {
+     "links": [
+      {
+       "points": [
+        {
+         "lat": 39.7,
+         "lng": 2.9
+        },
+        {
+         "lat": 39.705,
+         "lng": 2.905
+        }
+       ],
+       "length": 500.0
+      }
+     ]
+    }
+   },
+   "currentFlow": {
+    "speed": 20.0,
+    "freeFlow": 22.0,
+    "jamFactor": 0.5,
+    "confidence": 0.9,
+    "traversability": "open"
+   }
+  }
+ ]
+}
