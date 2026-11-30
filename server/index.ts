@@ -42,6 +42,9 @@ import { securityHeadersMiddleware } from './compliance/headers.js';
 import { trackSimulationOnlyKpis } from './compliance/simulationKpis.js';
 import { GOOGLE_CONTENT_MAX_AGE_MS, toNonGoogleSegment } from '../shared/compliance.js';
 import { registerRoutingRoutes } from './routing/http.js';
+import { type AisProvider, createAisProvider } from './maritime/aisProvider.js';
+import { MARITIME_ACTOR } from './maritime/bridge.js';
+import { MaritimeService } from './maritime/service.js';
 import {
   isAllowedPushEndpoint,
   loadVapidConfig,
@@ -184,6 +187,13 @@ export interface CreateServerOptions {
    * Providers are polled only with `googleAutoSync`.
    */
   liveProviders?: ProviderRegistry;
+  /**
+   * FEAT-009 AIS provider (aisstream.io), built from the environment by the bootstrap.
+   * Omitted: no AIS connection; the bundled scheduled calls drive arrivals (R15).
+   */
+  aisProvider?: AisProvider;
+  /** Run the maritime service (provider + 10 s monitor); defaults to `tick`. */
+  maritime?: boolean;
 }
 
 export interface ProxfficServer {
@@ -199,6 +209,8 @@ export interface ProxfficServer {
   /** FEAT-010: the only path of control actions, and its audit trail. */
   gateway: ActuationGateway;
   audit: AuditLog;
+  /** FEAT-009: AIS vessels, port monitor and arrival bridge. */
+  maritime: MaritimeService;
   /** Sends the current state to every open WebSocket client. */
   broadcastState(): void;
   /** Stops timers, closes WebSocket clients and the HTTP server (if listening). */
@@ -322,6 +334,35 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
   });
   if (autoForecast) app.use(forecastDirtyMiddleware(() => forecastScheduler));
 
+  // FEAT-009: AIS → store → monitor → arrival bridge (surges, forecast, signals before docking).
+  // Advisory only (R16); every maritime action is audited as actor `maritime` (R22).
+  const maritime = new MaritimeService({
+    engine,
+    provider: opts.aisProvider,
+    gateway,
+    requestForecast: () => forecastScheduler.markDirty(),
+    prepareSignals: (req) => {
+      planner
+        .prepareForArrivalAsync(req)
+        .then((groups) => {
+          if (groups.length === 0) return;
+          gateway.note(MARITIME_ACTOR, {
+            action: 'maritime.plan-candidates',
+            params: {
+              portId: req.portId,
+              etaIso: req.dockingIso,
+              vesselKind: req.vesselKind,
+              nodeIds: groups.map((g) => g.bottleneckNodeId),
+              candidates: groups.reduce((n, g) => n + g.candidates.length, 0),
+              recommendedPlanIds: groups.flatMap((g) => g.results.filter((r) => r.recommended).map((r) => r.planId)),
+            },
+            reason: 'Planes semafóricos evaluados para las salidas del puerto antes del atraque',
+          });
+        })
+        .catch((err: Error) => console.warn(`[maritime] Evaluación previa al atraque fallida: ${err.message}`));
+    },
+  });
+
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
 
@@ -394,6 +435,9 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
     for (const p of providers ?? []) if (p.status === 'ok' && p.id !== 'weather') attributions.add(p.id);
     // R13: a confirmed provider incident shown as an advisory carries its provider's attribution.
     for (const a of advisories) if (a.source) attributions.add(a.source);
+    // FEAT-009 R19/R20: expected ferry/cruise arrivals only; AIS attribution while the feed drives them.
+    const arrivals = maritime.citizenArrivals();
+    if (arrivals.length > 0 && maritime.getState().source === 'ais') attributions.add('aisstream');
     const state: CitizenTrafficState = {
       advisories,
       googleLiveSegments,
@@ -408,6 +452,7 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
           : { id, name, scope, path, currentLoadPct, travelTimeSec }
       ),
       attributions: [...attributions],
+      arrivals,
     };
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Vercel-CDN-Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
@@ -782,6 +827,7 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
       )
     : undefined;
   scheduler?.start();
+  if (opts.maritime ?? Boolean(opts.tick)) maritime.start();
 
   // Body-parser failures (R8: > 16 KB → 413; malformed JSON → 400), after every route.
   app.use(bodyErrorHandler);
@@ -822,6 +868,7 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
     forecastScheduler.stop();
     planner.stop();
     liveData.stop();
+    maritime.stop();
     scheduler?.stop();
     for (const client of wss.clients) client.terminate();
     await new Promise<void>((resolve) => wss.close(() => resolve()));
@@ -832,7 +879,7 @@ export function createServer(opts: CreateServerOptions): ProxfficServer {
     }
   }
 
-  return { app, http: server, wss, hub, scheduler, planner, gateway, audit, broadcastState, close };
+  return { app, http: server, wss, hub, scheduler, planner, gateway, audit, maritime, broadcastState, close };
 }
 
 /** True when this file is the process entry (`tsx server/index.ts`, `node dist/.../index.js`). */
@@ -893,6 +940,8 @@ const defaultServer = createServer({
     { ...process.env, GOOGLE_MAPS_API_KEY: GOOGLE_SERVER_KEY },
     { requireEnableFlag: ['tomtom'] }
   ),
+  // FEAT-009: aisstream.io with AISSTREAM_API_KEY (AIS_PROVIDER=aisstream or empty); none = scheduled calls.
+  aisProvider: createAisProvider(process.env),
   serveClient: process.env.NODE_ENV === 'production' && !process.env.VERCEL,
 });
 

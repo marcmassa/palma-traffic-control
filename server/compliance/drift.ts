@@ -130,4 +130,12 @@ export function sourceFiles(root: string): Array<{ file: string; text: string }>
 }
 
 /** Files scanned for personal-data fields: the wire contract and the server stores. */
-export const PERSONAL_DATA_SOURCES = ['shared/types.ts', 'shared/citizen.ts', 'server/webPush.ts', 'server/compliance/audit.ts'];
+export const PERSONAL_DATA_SOURCES = [
+  'shared/types.ts',
+  'shared/citizen.ts',
+  'server/webPush.ts',
+  'server/compliance/audit.ts',
+  // FEAT-009 R19: AIS decoding and the in-memory vessel store.
+  'server/maritime/decode.ts',
+  'server/maritime/store.ts',
+];

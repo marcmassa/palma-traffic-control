@@ -1,0 +1,34 @@
+{
+  "_comment": "Handwritten aisstream.io messages (format of the public API docs) for FEAT-009 tests. MMSIs are fictitious. Never fetched from the live feed.",
+  "ferryStatic": {
+    "MessageType": "ShipStaticData",
+    "MetaData": { "MMSI": 224123450, "ShipName": "CIUTAT DE PALMA", "latitude": 39.45, "longitude": 2.75, "time_utc": "2026-06-17 06:00:00.000000 +0000 UTC" },
+    "Message": { "ShipStaticData": { "UserID": 224123450, "Name": "CIUTAT DE PALMA@@@@@", "Type": 60, "Destination": "BARCELONA>PALMA", "CallSign": "EAAA", "ImoNumber": 9000001, "Dimension": { "A": 150, "B": 36, "C": 14, "D": 14 }, "Valid": true } }
+  },
+  "ferryPosition": {
+    "MessageType": "PositionReport",
+    "MetaData": { "MMSI": 224123450, "ShipName": "CIUTAT DE PALMA", "latitude": 39.45, "longitude": 2.75, "time_utc": "2026-06-17 06:00:00.000000 +0000 UTC" },
+    "Message": { "PositionReport": { "UserID": 224123450, "Latitude": 39.45, "Longitude": 2.75, "Cog": 315.2, "Sog": 18.4, "TrueHeading": 316, "NavigationalStatus": 0, "Valid": true } }
+  },
+  "pleasureStatic": {
+    "MessageType": "StaticDataReport",
+    "MetaData": { "MMSI": 224987650, "ShipName": "MARIA DEL MAR", "latitude": 39.53, "longitude": 2.62, "time_utc": "2026-06-17 06:00:00.000000 +0000 UTC" },
+    "Message": { "StaticDataReport": { "UserID": 224987650, "PartNumber": true, "ReportA": { "Name": "MARIA DEL MAR", "Valid": false }, "ReportB": { "ShipType": 37, "CallSign": "EBBB", "Dimension": { "A": 8, "B": 4, "C": 2, "D": 2 }, "Valid": true } } }
+  },
+  "pleasureName": {
+    "MessageType": "StaticDataReport",
+    "MetaData": { "MMSI": 224987650, "ShipName": "MARIA DEL MAR", "latitude": 39.53, "longitude": 2.62, "time_utc": "2026-06-17 06:00:00.000000 +0000 UTC" },
+    "Message": { "StaticDataReport": { "UserID": 224987650, "PartNumber": false, "ReportA": { "Name": "MARIA DEL MAR", "Valid": true }, "ReportB": { "Valid": false } } }
+  },
+  "pleasurePosition": {
+    "MessageType": "StandardClassBPositionReport",
+    "MetaData": { "MMSI": 224987650, "ShipName": "MARIA DEL MAR", "latitude": 39.53, "longitude": 2.62, "time_utc": "2026-06-17 06:00:00.000000 +0000 UTC" },
+    "Message": { "StandardClassBPositionReport": { "UserID": 224987650, "Latitude": 39.53, "Longitude": 2.62, "Cog": 90.0, "Sog": 5.2, "TrueHeading": 511, "Valid": true } }
+  },
+  "aton": {
+    "MessageType": "AidsToNavigationReport",
+    "MetaData": { "MMSI": 992246001, "ShipName": "DIC OEST", "latitude": 39.5508, "longitude": 2.629, "time_utc": "2026-06-17 06:00:00.000000 +0000 UTC" },
+    "Message": { "AidsToNavigationReport": { "UserID": 992246001, "Name": "DIC OEST", "Type": 5, "Latitude": 39.5508, "Longitude": 2.629, "OffPosition": false, "VirtualAtoN": false, "Valid": true } }
+  },
+  "keyRejected": { "error": "Api Key Is Not Valid" }
+}

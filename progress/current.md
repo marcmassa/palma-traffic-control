@@ -1,31 +1,27 @@
-# Current Session State — 2026-11-29
+# Current Session State — 2026-11-30
 
 ## Active Task
 
-None. FEAT-001…008 and FEAT-010…012 are `done`, reviewed, committed on
-`feat/live-traffic-deploy-roadmap` (PR https://github.com/marcmassa/proxffic/pull/1, not merged)
-and deployed to https://proxffic.vercel.app.
+None. FEAT-009 maritime-traffic is `done` (self-closed by its implementer; no independent
+review yet). Changes are uncommitted on `feat/live-traffic-deploy-roadmap`; the lead commits.
 
 ## Progress
 
-- [x] Independent reviews: [review_feat001-004.md](review_feat001-004.md),
-      [review_feat005-008.md](review_feat005-008.md), [review_feat010-011.md](review_feat010-011.md)
-- [x] Decisions log up to 2026-11-29 (c) in [decisions.md](decisions.md)
-- [x] FEAT-012: area-aware diversion; on the reference network no diversion beats the best
-      non-diversion plan (evidence in [impl_area-aware-diversion.md](impl_area-aware-diversion.md))
+- [x] FEAT-009 T1–T34: see [impl_maritime-traffic.md](impl_maritime-traffic.md) (R ↔ test map, deviations)
+- [x] `./check.sh --quiet` PASS; typecheck and build OK
 
 ## Pending (human)
 
-- FEAT-009 maritime-traffic: `spec_ready`, not approved
-- FEAT-010 legal placeholders kept by decision (no real data controller yet)
+- Commit FEAT-009; optional independent review (architect-qa)
+- Vercel: set `AISSTREAM_API_KEY` (and optionally `AIS_PROVIDER=aisstream`) to enable live AIS
+- FEAT-009 Q2 (vehicles/passengers per call) still open; port geometry, capacities and AtoN
+  registry are sample values pending Ports de Balears data
 - Merge decision for PR #1
-- Optional: incident sets in the CI stress smoke (currently only in the full matrix)
-- FEAT-012 was self-closed by its implementer (no independent review yet)
 
 ## Blockers
 
-- None
+- None (timing tests FEAT-005/006 fail only under heavy external CPU load)
 
 ## Next Step
 
-Human: review/merge PR #1; decide FEAT-009.
+Human: review and commit FEAT-009.

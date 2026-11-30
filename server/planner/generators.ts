@@ -154,6 +154,75 @@ interface Draft {
   actions: PlanAction[];
 }
 
+/** Signal plans for one node: retime toward max-pressure, quick flush, adaptive mode. */
+function signalPlanDrafts(state: SimulationState, node: IntersectionNode): { drafts: Draft[]; flushAction: PlanAction } {
+  const nodeId = node.id;
+  const drafts: Draft[] = [];
+  const greens = maxPressureGreens(node);
+  if (node.phases.some((p) => greens[p.id] !== p.greenSeconds)) {
+    drafts.push({
+      variant: 'retime',
+      kind: 'signal-plan',
+      label: `Reprogramación de ${node.code} hacia max-pressure`,
+      actions: [{ kind: 'signal-plan', nodeId, greens }],
+    });
+  }
+  let maxIdx = 0;
+  node.phases.forEach((p, i) => {
+    if (p.queueVehicles > node.phases[maxIdx].queueVehicles) maxIdx = i;
+  });
+  const flushPhase = node.phases[maxIdx];
+  const flushAction: PlanAction = {
+    kind: 'signal-plan',
+    nodeId,
+    greens: { [flushPhase.id]: Math.min(flushPhase.maxGreenSeconds, flushPhase.greenSeconds + FLUSH_EXTRA_GREEN_SEC) },
+    flush: true,
+  };
+  drafts.push({
+    variant: 'flush',
+    kind: 'signal-plan',
+    label: `Descarga rápida en ${node.code}`,
+    actions: [flushAction],
+  });
+  if (state.mode !== 'adaptive') {
+    drafts.push({
+      variant: 'adaptive',
+      kind: 'signal-plan',
+      label: 'Modo adaptativo por presión',
+      actions: [{ kind: 'signal-plan', nodeId, greens: {}, mode: 'adaptive' }],
+    });
+  }
+  return { drafts, flushAction };
+}
+
+/** Lead of an arrival plan's start before the expected docking (FEAT-009 R21). */
+export const ARRIVAL_PLAN_LEAD_MIN = 10;
+
+/**
+ * FEAT-009 R21: signal-plan candidates for a port's road exit ahead of a ferry or
+ * cruise docking. They start `ARRIVAL_PLAN_LEAD_MIN` before the docking (never
+ * before now), so a recommended plan can be scheduled to run before the ship docks.
+ */
+export function generateArrivalCandidates(
+  engine: PalmaTrafficEngine,
+  exitNodeId: string,
+  opts: { dockingIso: string; startIso: string; durationMin?: number; portId: string }
+): CandidatePlan[] {
+  const state = engine.getState();
+  const node = state.intersections.find((n) => n.id === exitNodeId);
+  if (!node) return [];
+  const { drafts } = signalPlanDrafts(state, node);
+  return drafts.map((d) => ({
+    id: `${exitNodeId}:arrival-${opts.portId}-${d.variant}~${state.tick}`,
+    bottleneckNodeId: exitNodeId,
+    label: `${d.label} antes del atraque (${opts.dockingIso.slice(11, 16)})`,
+    kind: d.kind,
+    actions: d.actions,
+    startIso: opts.startIso,
+    durationMin: opts.durationMin ?? PLAN_DURATION_MIN,
+  }));
+}
+
 /**
  * Candidate plans for a predicted bottleneck (R1), at most 8. `source` is a
  * forecast (its most severe bottleneck, or `opts.bottleneckNodeId`), a node or
@@ -173,40 +242,9 @@ export function generateCandidates(
   const byKind: Record<PlanActionKind, Draft[]> = { 'signal-plan': [], 'green-wave': [], diversion: [], metering: [] };
 
   // Signal plans: retime toward max-pressure, quick flush, adaptive mode.
-  const greens = maxPressureGreens(node);
-  if (node.phases.some((p) => greens[p.id] !== p.greenSeconds)) {
-    byKind['signal-plan'].push({
-      variant: 'retime',
-      kind: 'signal-plan',
-      label: `Reprogramación de ${node.code} hacia max-pressure`,
-      actions: [{ kind: 'signal-plan', nodeId, greens }],
-    });
-  }
-  let maxIdx = 0;
-  node.phases.forEach((p, i) => {
-    if (p.queueVehicles > node.phases[maxIdx].queueVehicles) maxIdx = i;
-  });
-  const flushPhase = node.phases[maxIdx];
-  const flushAction: PlanAction = {
-    kind: 'signal-plan',
-    nodeId,
-    greens: { [flushPhase.id]: Math.min(flushPhase.maxGreenSeconds, flushPhase.greenSeconds + FLUSH_EXTRA_GREEN_SEC) },
-    flush: true,
-  };
-  byKind['signal-plan'].push({
-    variant: 'flush',
-    kind: 'signal-plan',
-    label: `Descarga rápida en ${node.code}`,
-    actions: [flushAction],
-  });
-  if (state.mode !== 'adaptive') {
-    byKind['signal-plan'].push({
-      variant: 'adaptive',
-      kind: 'signal-plan',
-      label: 'Modo adaptativo por presión',
-      actions: [{ kind: 'signal-plan', nodeId, greens: {}, mode: 'adaptive' }],
-    });
-  }
+  const signals = signalPlanDrafts(state, node);
+  byKind['signal-plan'].push(...signals.drafts);
+  const flushAction = signals.flushAction;
 
   // Green wave: the corridor through the node, or the nearest one.
   const corridor = nearestCorridor(state, node);

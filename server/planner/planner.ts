@@ -1,4 +1,5 @@
-import type { CandidatePlan, Forecast, PlanGroup, PlannerState, ScheduledPlan } from '../../shared/types.js';
+import type { CandidatePlan, Forecast, PlanGroup, PlannerState, PortId, ScheduledPlan } from '../../shared/types.js';
+import { formatMadridIso, parseSimIso } from '../time/simClock.js';
 import type { PalmaTrafficEngine } from '../trafficEngine.js';
 import { PlanApplier, PlanError } from './applier.js';
 import {
@@ -8,7 +9,13 @@ import {
   evaluateGroups,
   evaluateGroupsAsync,
 } from './evaluator.js';
-import { type AreaDiversionReport, generateCandidates, rankedBottlenecks } from './generators.js';
+import {
+  ARRIVAL_PLAN_LEAD_MIN,
+  type AreaDiversionReport,
+  generateArrivalCandidates,
+  generateCandidates,
+  rankedBottlenecks,
+} from './generators.js';
 
 /**
  * Action planner service (FEAT-006): on each new forecast it generates
@@ -21,7 +28,29 @@ import { type AreaDiversionReport, generateCandidates, rankedBottlenecks } from 
 /** Predicted bottlenecks a forecast refresh evaluates (decision 2026-11-29 (b)). */
 export const MAX_BOTTLENECKS_PER_FORECAST = 3;
 
-type GroupStart = { nodeId: string; candidates: CandidatePlan[]; atIso: string; atSec: number; area: AreaDiversionReport };
+type GroupStart = {
+  nodeId: string;
+  candidates: CandidatePlan[];
+  atIso: string;
+  atSec: number;
+  area: AreaDiversionReport;
+  arrival?: PlanGroup['arrival'];
+};
+
+/** FEAT-009 R21: a ferry or cruise docking to prepare the port's road exits for. */
+export interface ArrivalPrep {
+  portId: PortId;
+  nodeIds: string[];
+  /** Expected docking, simulated time ISO-8601. */
+  dockingIso: string;
+  vesselKind: 'ferry' | 'cruise';
+}
+
+/** Arrival groups stay listed until this long after the docking. */
+const ARRIVAL_GROUP_KEEP_MIN = 60;
+const MAX_ARRIVAL_GROUPS = 4;
+/** Arrival evaluations run until the docking plus this, within [horizon, 90] min. */
+const ARRIVAL_EVAL_AFTER_DOCKING_MIN = 30;
 
 export interface ActionPlannerOptions {
   engine: PalmaTrafficEngine;
@@ -88,6 +117,58 @@ export class ActionPlanner {
   /** True while an asynchronous refresh is evaluating. */
   get busy(): boolean {
     return this.running || this.queued;
+  }
+
+  /**
+   * FEAT-009 R21: evaluates signal-plan candidates for a port's road exits before a
+   * docking. The candidates start before the docking, so a recommended one can be
+   * scheduled to run before the ship docks; the run covers the docking (the arrival's
+   * surge is already in the calendar). Synchronous version (tests); the server uses
+   * `prepareForArrivalAsync`.
+   */
+  prepareForArrival(req: ArrivalPrep): PlanGroup[] {
+    const { starts, horizonMin } = this.arrivalStarts(req);
+    if (starts.length === 0) return [];
+    const r = evaluateGroups(this.engine, starts.map((s) => s.candidates), horizonMin, { budgetMs: this.budgetMs });
+    return this.store(starts.map((start, i) => this.finishGroup(start, r.groups[i], undefined, horizonMin)), this.engine.getForecast());
+  }
+
+  async prepareForArrivalAsync(req: ArrivalPrep): Promise<PlanGroup[]> {
+    const { starts, horizonMin } = this.arrivalStarts(req);
+    if (starts.length === 0) return [];
+    const r = await evaluateGroupsAsync(this.engine, starts.map((s) => s.candidates), horizonMin, { budgetMs: this.budgetMs });
+    if (this.stopped) return [];
+    return this.store(starts.map((start, i) => this.finishGroup(start, r.groups[i], undefined, horizonMin)), this.engine.getForecast());
+  }
+
+  private arrivalStarts(req: ArrivalPrep): { starts: GroupStart[]; horizonMin: number } {
+    const nowMs = this.engine.getSimMs();
+    const dockingMs = parseSimIso(req.dockingIso);
+    if (!Number.isFinite(dockingMs)) return { starts: [], horizonMin: this.horizonMin };
+    const startMs = Math.max(nowMs, dockingMs - ARRIVAL_PLAN_LEAD_MIN * 60_000);
+    const toDockingMin = Math.max(0, (dockingMs - nowMs) / 60_000);
+    const horizonMin = Math.round(Math.min(90, Math.max(this.horizonMin, toDockingMin + ARRIVAL_EVAL_AFTER_DOCKING_MIN)));
+    const atIso = this.engine.getSimDateTime();
+    const atSec = this.engine.getState().tick;
+    const starts: GroupStart[] = [];
+    for (const nodeId of req.nodeIds) {
+      const candidates = generateArrivalCandidates(this.engine, nodeId, {
+        dockingIso: req.dockingIso,
+        startIso: formatMadridIso(startMs),
+        durationMin: Math.max(this.horizonMin, Math.round((dockingMs + 60 * 60_000 - startMs) / 60_000)),
+        portId: req.portId,
+      });
+      if (candidates.length === 0) continue;
+      starts.push({
+        nodeId,
+        candidates,
+        atIso,
+        atSec,
+        area: {},
+        arrival: { portId: req.portId, dockingIso: req.dockingIso, vesselKind: req.vesselKind },
+      });
+    }
+    return { starts, horizonMin };
   }
 
   /** Asynchronous `refresh` (server): same groups, the event loop keeps running meanwhile. */
@@ -161,14 +242,15 @@ export class ActionPlanner {
   private finishGroup(
     start: GroupStart,
     r: EvaluationResult,
-    forecast: Forecast | undefined
+    forecast: Forecast | undefined,
+    horizonMin = this.horizonMin
   ): PlanGroup {
     return {
       bottleneckNodeId: start.nodeId,
       ...(forecast ? { forecastCreatedAtIso: forecast.createdAtIso } : {}),
       evaluatedAtIso: start.atIso,
       evaluatedAtSimSec: start.atSec,
-      horizonMin: this.horizonMin,
+      horizonMin,
       candidates: start.candidates,
       baseline: r.baseline,
       results: r.results,
@@ -183,13 +265,26 @@ export class ActionPlanner {
           }
         : {}),
       ...(r.baselineArea ? { baselineArea: r.baselineArea } : {}),
+      ...(start.arrival ? { arrival: start.arrival } : {}),
     };
   }
 
   private store(fresh: PlanGroup[], forecast: Forecast | undefined): PlanGroup[] {
     const still = new Set(rankedBottlenecks(forecast));
-    const kept = this.groups.filter((g) => still.has(g.bottleneckNodeId) && !fresh.some((f) => f.bottleneckNodeId === g.bottleneckNodeId));
-    this.groups = [...fresh, ...kept].slice(0, this.keepGroups);
+    const nowMs = this.engine.getSimMs();
+    // FEAT-009 R21: arrival groups stay until an hour after their docking, apart from the forecast's.
+    const liveArrival = (g: PlanGroup) =>
+      g.arrival !== undefined && nowMs < parseSimIso(g.arrival.dockingIso) + ARRIVAL_GROUP_KEEP_MIN * 60_000;
+    const kept = this.groups.filter(
+      (g) =>
+        (g.arrival ? liveArrival(g) : still.has(g.bottleneckNodeId)) &&
+        !fresh.some((f) => f.bottleneckNodeId === g.bottleneckNodeId && Boolean(f.arrival) === Boolean(g.arrival))
+    );
+    const all = [...fresh, ...kept];
+    this.groups = [
+      ...all.filter((g) => !g.arrival).slice(0, this.keepGroups),
+      ...all.filter((g) => g.arrival).slice(0, MAX_ARRIVAL_GROUPS),
+    ];
     this.refreshes++;
     this.publish();
     return structuredClone(fresh);

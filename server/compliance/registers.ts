@@ -127,6 +127,20 @@ export const PROVIDERS: ProviderEntry[] = [
     personalData: false,
   },
   {
+    // FEAT-009 R19: AIS stream, opened only by the server (no browser CSP entry).
+    id: 'aisstream',
+    domains: ['stream.aisstream.io', 'aisstream.io'],
+    usedBy: ['server'],
+    dataCategories: [
+      'Envío: clave del servidor y caja geográfica de Mallorca',
+      'Recepción: mensajes AIS públicos (MMSI, nombre, posición, rumbo y velocidad de buques; balizas AIS)',
+    ],
+    licence: attr('aisstream').licence,
+    attribution: attr('aisstream').attribution,
+    transfersOutsideEEA: true,
+    personalData: true,
+  },
+  {
     id: 'web-push',
     domains: ['fcm.googleapis.com', '*.push.apple.com', 'updates.push.services.mozilla.com', '*.notify.windows.com'],
     usedBy: ['server'],
@@ -222,6 +236,20 @@ export const PROCESSING_ACTIVITIES: ProcessingActivity[] = [
     security: 'Almacenamiento local del navegador',
   },
   {
+    id: 'maritime-ais',
+    purpose: 'Mostrar el tráfico marítimo de Palma y Alcúdia, prever llegadas de ferris y cruceros y preparar el tráfico rodado (FEAT-009)',
+    legalBasis: 'Misión de interés público, art. 6.1.e RGPD (gestión del tráfico); pendiente de confirmar con el DPD',
+    dataSubjects: 'Titulares y patrones de embarcaciones de recreo y otras no comerciales identificables por su MMSI o nombre',
+    dataCategories: [
+      'MMSI y nombre de embarcaciones no comerciales, sustituidos al recibirlos por un seudónimo diario (HMAC con clave diaria en memoria)',
+      'Posición, rumbo, velocidad, tipo y eslora AIS',
+    ],
+    recipients: ['Ninguno: aisstream.io es la fuente; la vista ciudadana solo recibe llegadas previstas de ferris y cruceros'],
+    retention: 'Posiciones solo en memoria, borradas a los 30 min sin señal; sin trayectorias guardadas; llegadas registradas 30 días; seudónimos no enlazables entre días',
+    transfersOutsideEEA: 'Recepción desde aisstream.io (posible proveedor fuera del EEE); no se envían datos personales',
+    security: 'Seudonimización en la ingesta, sin MMSI ni nombre de embarcaciones no comerciales en registros, auditoría ni API (R17, R18)',
+  },
+  {
     id: 'hosting-logs',
     purpose: 'Prestación técnica del servicio y seguridad',
     legalBasis: 'Interés público y seguridad de la información, art. 6.1.e RGPD',
@@ -249,6 +277,11 @@ export const PERSONAL_DATA_FIELDS: PersonalDataField[] = [
   { file: 'server/webPush.ts', type: 'PushSubscriptionRecord', field: 'keys', activity: 'citizen-push' },
   { file: 'server/webPush.ts', type: 'PushSubscriptionRecord', field: 'subscribedAtMs', activity: 'citizen-push' },
   { file: 'server/compliance/audit.ts', type: 'AuditRecord', field: 'actor', activity: 'operator-audit' },
+  // FEAT-009 R17: commercial MMSI, or today's pseudonym for any other vessel.
+  { file: 'shared/types.ts', type: 'Vessel', field: 'mmsi', activity: 'maritime-ais' },
+  // Raw AIS reports: held only until the store pseudonymises them (never stored or logged).
+  { file: 'server/maritime/decode.ts', type: 'AisPositionReport', field: 'mmsi', activity: 'maritime-ais' },
+  { file: 'server/maritime/decode.ts', type: 'AisStaticReport', field: 'mmsi', activity: 'maritime-ais' },
 ];
 
 /** Field names that suggest personal data (R20 drift check over `shared/types.ts` and the stores). */

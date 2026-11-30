@@ -71,6 +71,8 @@ export const NOT_MIRRORED_METHODS = [
   // Publication, observers and logging: no effect on the dynamics.
   'setAutopilotStatus',
   'setProviderStatus',
+  // FEAT-009: maritime layer publication (its surges reach the twin through addSurge).
+  'setMaritime',
   'setForecast',
   'setPlannerState',
   'setControlObserver',

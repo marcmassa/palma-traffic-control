@@ -212,6 +212,9 @@ export function PlanComparison({
               evaluado {g.evaluatedAtIso.slice(11, 16)} en {g.wallMs} ms{g.truncated ? ' · parcial (presupuesto agotado)' : ''}
               {g.areaNodeIds ? ` · área congestionada: ${g.areaNodeIds.length} nodos` : ''}
               {g.areaDiversionReason?.startsWith('no-area-bypass') ? ' · sin desvío que evite el área' : ''}
+              {g.arrival
+                ? ` · preparación de salida: ${g.arrival.vesselKind === 'ferry' ? 'ferry' : 'crucero'} atraca a las ${g.arrival.dockingIso.slice(11, 16)}`
+                : ''}
             </div>
             <table style={{ borderCollapse: 'collapse', fontSize: '0.72rem', inlineSize: '100%' }}>
               <thead>

@@ -323,6 +323,8 @@ export interface PlanGroup {
   areaDiversionReason?: string;
   /** FEAT-012 R9: the baseline's delay inside and outside that area. */
   baselineArea?: AreaSplit;
+  /** FEAT-009 R21: group evaluated ahead of a ferry or cruise arrival at a port's road exit. */
+  arrival?: { portId: PortId; dockingIso: string; vesselKind: 'ferry' | 'cruise' };
 }
 
 /** Delay of a run split by the bottleneck's congested area (FEAT-012 R9). */
@@ -498,6 +500,8 @@ export interface SimulationState {
   suggestedIncidents?: SuggestedIncident[];
   /** Weather over Palma and the capacity factor it implies (FEAT-008 R15). */
   weather?: WeatherState;
+  /** Maritime layer: vessels, AtoN beacons, port zones, alerts and expected arrivals (FEAT-009). */
+  maritime?: MaritimeState;
 }
 
 // ── Live data fusion (FEAT-008) ─────────────────────────────────────────────
@@ -640,3 +644,134 @@ export type WsMessage =
   | { type: 'resync' }
   /** Legacy full state, only for clients that did not connect with `?v=2`. */
   | { type: 'state'; data: SimulationState };
+
+// ── Maritime traffic (FEAT-009) ─────────────────────────────────────────────
+
+export type PortId = 'palma' | 'alcudia';
+export type VesselType = 'ferry' | 'passenger' | 'cargo' | 'tanker' | 'pleasure' | 'other';
+export type NavStatus = 'underway' | 'anchored' | 'moored' | 'other';
+
+/**
+ * Latest state of one vessel (R3). Ferries, passenger, cargo and tanker vessels keep
+ * their public MMSI and name; every other vessel carries a per-day pseudonym in
+ * `mmsi` and no name (R17).
+ */
+export interface Vessel {
+  mmsi: string;
+  name?: string;
+  type: VesselType;
+  lat: number;
+  lng: number;
+  cogDeg: number;
+  sogKn: number;
+  headingDeg?: number;
+  lengthM?: number;
+  destination?: string;
+  /** Epoch ms of the last accepted report. */
+  lastSeen: number;
+  navStatus?: NavStatus;
+  /** AIS class (B = small craft transponder). */
+  aisClass?: 'A' | 'B';
+  /** ETA by port id, simulated local time ISO-8601 (R7). */
+  etaByPort?: Partial<Record<PortId, string>>;
+}
+
+/** AIS aid to navigation (message 21), with its charted position when registered (R11, R12). */
+export interface AtoN {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  chartedLat: number;
+  chartedLng: number;
+  toleranceM: number;
+  expectedIntervalSec: number;
+  offPosition: boolean;
+  /** Epoch ms of the last report; 0 = not heard yet. */
+  lastSeen: number;
+  /** Listed in the port's AtoN registry (silent alerts apply only to these). */
+  registered?: boolean;
+  status?: 'ok' | 'silent' | 'off-position';
+}
+
+export interface PortZone {
+  id: PortId;
+  name: string;
+  approach: LatLng[];
+  anchorage: LatLng[];
+  berths: LatLng[];
+  approachCapacity: number;
+  anchorageCapacity: number;
+  roadOriginIds: string[];
+}
+
+export type MaritimeAlertKind =
+  | 'approach-congestion'
+  | 'anchorage-occupancy'
+  | 'close-quarters'
+  | 'beacon-silent'
+  | 'beacon-off-position';
+
+export interface MaritimeAlert {
+  id: string;
+  kind: MaritimeAlertKind;
+  portId?: PortId;
+  /** Vessel ids (MMSI or pseudonym) or AtoN ids. */
+  subjectIds: string[];
+  raisedAtIso: string;
+  message?: string;
+}
+
+/** A ferry or cruise call expected at a port, from AIS or from the bundled schedule (R13, R15). */
+export interface ExpectedArrival {
+  id: string;
+  portId: PortId;
+  vesselKind: 'ferry' | 'cruise';
+  /** Public name of a commercial vessel, or the scheduled service. */
+  label: string;
+  /** Expected docking, simulated local time ISO-8601. */
+  etaIso: string;
+  source: 'ais' | 'scheduled';
+  /** Expected road trips generated over the hour after docking. */
+  expectedVehicles: number;
+  /** Calendar surge ids created for it (FEAT-005), once ETA < 90 min. */
+  surgeIds?: string[];
+}
+
+/** An arrival recorded at a berth (R6); kept at most 30 days (R18). */
+export interface RecordedArrival {
+  portId: PortId;
+  vesselKind: 'ferry' | 'cruise';
+  label: string;
+  atIso: string;
+  source: 'ais' | 'scheduled';
+}
+
+export interface MaritimeState {
+  /** `ais` = live feed delivering; `scheduled` = bundled port calls drive arrivals (R15). */
+  source: 'ais' | 'scheduled';
+  /** Health of the AIS feed (`disabled` = no provider configured). */
+  feedStatus: 'ok' | 'degraded' | 'down' | 'disabled';
+  feedError?: string;
+  lastDataIso?: string;
+  ports: PortZone[];
+  vessels: Vessel[];
+  atons: AtoN[];
+  alerts: MaritimeAlert[];
+  expected: ExpectedArrival[];
+  arrivals: RecordedArrival[];
+  /** Reports discarded by validation since start (R4). */
+  discarded: number;
+}
+
+/** Citizen page: expected ferry/cruise arrivals and road impact only (R20). */
+export interface CitizenArrival {
+  portId: PortId;
+  portName: string;
+  vesselKind: 'ferry' | 'cruise';
+  etaIso: string;
+  /** Roads around the port that will carry the extra traffic. */
+  roads: string[];
+  impact: 'low' | 'moderate' | 'high';
+  expectedVehicles: number;
+}

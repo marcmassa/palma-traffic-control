@@ -79,14 +79,41 @@
 - **Pattern:** Ubiquitous
 - The system SHALL NOT send any message, command or AIS transmission to vessels or aids to navigation.
 
+### R17 — Pleasure-craft identifiers are personal data
+- **Pattern:** Ubiquitous
+- The server SHALL replace the MMSI and name of every vessel that is not a ferry, passenger, cargo or tanker vessel with a per-day pseudonym before storing it, and SHALL NOT write those identifiers to logs, audit records or any API response.
+
+### R18 — Maritime data retention
+- **Pattern:** Ubiquitous
+- The server SHALL keep maritime positions only in memory, SHALL NOT persist vessel tracks, and SHALL keep recorded arrivals for at most 30 days.
+
+### R19 — Provider registered and attributed
+- **Pattern:** Ubiquitous
+- The AIS provider SHALL be listed in the FEAT-010 provider register and record of processing, its connection SHALL be made only from the server, and every page that shows maritime data SHALL show its attribution.
+
+### R20 — Citizen page maritime content
+- **Pattern:** State
+- WHILE maritime data exists, the citizen page SHALL show only expected arrivals of ferries and cruise ships at Palma and Alcúdia with their time and the expected road impact, and SHALL NOT show positions or identifiers of any other vessel.
+
+### R21 — Signals prepared before docking
+- **Pattern:** Event
+- WHEN a ferry or cruise ship has an ETA under 45 minutes, the FEAT-006 planner SHALL evaluate signal-plan candidates for the port's road exits so that a recommended plan can start before the expected docking time.
+
+### R22 — Maritime actions audited
+- **Pattern:** Ubiquitous
+- Every surge, forecast request and plan triggered by a maritime arrival SHALL be written to the FEAT-010 audit trail with the actor `maritime` and the arrival's port and ETA, without vessel identifiers covered by R17.
+
+> Amendment 2026-11-30 (human decision): R17–R22 align FEAT-009 with FEAT-010
+> (legal compliance) and focus the road benefit on preparing signals before
+> docking; Q1 and Q3 resolved below.
+
 ## Open questions
 
-- Q1: AIS provider: aisstream.io (free WebSocket, key), AISHub (data sharing
-  required) or a commercial feed? Design targets aisstream.io behind an adapter.
+- Q1 (resolved 2026-11-30): AIS provider = aisstream.io (free WebSocket, server-side
+  key `AISSTREAM_API_KEY`) behind an adapter; without a key the scheduled-calls fallback runs.
 - Q2: Vehicles per ferry and passengers per cruise call: from vessel length and
   type tables (design) or from operator manifests (not available)?
-- Q3: Which ports: Palma, Alcúdia, Port de Sóller, Andratx, Portocolom? Design
-  starts with Palma and Alcúdia (ferry/cruise ports).
+- Q3 (resolved 2026-11-30): ports = Palma and Alcúdia; others are later extensions.
 
 ## Traceability with Acceptance Criteria
 
@@ -98,3 +125,5 @@
 | Alerts: approach congestion, anchorage, close quarters, beacon silent/off position | R8–R12 |
 | Feed predicted arrivals into FEAT-005 and FEAT-006 | R13, R14 |
 | Advisory only; key server-side; scheduled fallback | R2, R15, R16 |
+| Legal compliance (FEAT-010): personal data, retention, provider register, audit | R17, R18, R19, R22 |
+| Citizen page and signals prepared before docking | R20, R21 |

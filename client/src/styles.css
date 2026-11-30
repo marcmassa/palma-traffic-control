@@ -1023,3 +1023,40 @@ dialog::backdrop {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* FEAT-009 maritime summary */
+.maritime-panel {
+  margin-block-start: 0.6rem;
+}
+.maritime-source {
+  font-size: 0.72rem;
+  color: var(--text-muted, #94a3b8);
+}
+.maritime-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.6rem;
+}
+.maritime-subtitle {
+  margin: 0 0 0.3rem;
+  font-size: 0.78rem;
+}
+.maritime-list {
+  margin: 0;
+  padding-inline-start: 1rem;
+  font-size: 0.76rem;
+  display: grid;
+  gap: 0.2rem;
+}
+.maritime-time {
+  font-family: var(--font-mono, monospace);
+}
+.maritime-meta,
+.maritime-empty {
+  font-size: 0.72rem;
+  color: var(--text-muted, #94a3b8);
+  margin: 0;
+}
+.maritime-alert strong {
+  color: #fca5a5;
+}

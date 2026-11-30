@@ -1,4 +1,4 @@
-import type { AdvisoryRoute, CitizenAdvisory, CorridorSegment, LatLng, NetworkKPIs } from './types.js';
+import type { AdvisoryRoute, CitizenAdvisory, CitizenArrival, CorridorSegment, LatLng, NetworkKPIs } from './types.js';
 
 /** Pure helpers for the citizen view, shared by server, client and tests. */
 
@@ -28,6 +28,8 @@ export interface CitizenTrafficState {
   segments: CitizenCorridor[];
   /** FEAT-010 R13: provider ids whose data is in this state (attribution shown by the page). */
   attributions?: string[];
+  /** FEAT-009 R20: expected ferry and cruise arrivals at Palma and Alcúdia with their road impact. */
+  arrivals?: CitizenArrival[];
 }
 
 function formatPoint(pt: LatLng): string {

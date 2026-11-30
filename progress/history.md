@@ -65,3 +65,9 @@ exclusion, bypass to the rejoin node ≤ 1.5 × free-flow (else `no-area-bypass`
 panel ranking with gateways (R1–R6); area plan alone and with adaptive in the FEAT-006 generator, 3 % bar over the best
 non-diversion plan, area/outside delay in evaluator and UI (R7–R9). R10: no recommended diversion on the reference network
 (best +2.1 % vs adaptive at pm-manacor); crafted network +28 %. 401/401 tests. See [impl_area-aware-diversion.md](impl_area-aware-diversion.md).
+
+2026-11-30 — FEAT-009 maritime-traffic done (self-closed by implementer): aisstream.io provider (server-only, bbox, backoff,
+key redacted), validated per-MMSI store with 30-min expiry, Palma/Alcúdia monitor (arrivals, ETA, approach/anchorage,
+CPA/TCPA, AtoN health), arrival bridge → FEAT-005 surges, re-forecast and pre-docking signal plans (R21), scheduled-calls
+fallback without key; compliance: daily pseudonyms for pleasure craft, in-memory only, registers/docs, citizen arrivals,
+audit actor `maritime`. 437/437 tests. See [impl_maritime-traffic.md](impl_maritime-traffic.md).
