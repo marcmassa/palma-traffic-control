@@ -38,6 +38,8 @@ export type Actor =
   | { kind: 'operator'; id: string; role: Role }
   | { kind: 'autopilot' }
   | { kind: 'system' }
+  /** FEAT-009 R22: surges, forecast requests and plans triggered by a predicted ship arrival. */
+  | { kind: 'maritime' }
   /** A request without a valid credential (denied records). */
   | { kind: 'anonymous' };
 

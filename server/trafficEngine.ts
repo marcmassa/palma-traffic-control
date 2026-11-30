@@ -24,7 +24,7 @@ import {
 } from './palmaNetwork.js';
 import { pointAlongPath } from '../shared/citizen.js';
 import type { GoogleSegmentLive } from './providers/googleRoutes.js';
-import type { LinkLiveFactor, ProviderStatus, SuggestedIncident, WeatherState } from '../shared/types.js';
+import type { LinkLiveFactor, MaritimeState, ProviderStatus, SuggestedIncident, WeatherState } from '../shared/types.js';
 import type { ProviderIncident, WeatherReading } from './providers/types.js';
 import { rainCapacityFactor } from './providers/weather.js';
 import { createSuggestionStore, type SuggestionStore, syncSuggestions, takeSuggestion } from './fusion/suggestions.js';
@@ -300,10 +300,17 @@ export class PalmaTrafficEngine {
   private manualChanges: Record<string, number> = {};
   /** > 0 while the planner applies or restores a plan (no manual marks, no per-command events). */
   private plannerDepth = 0;
+  /** FEAT-009 maritime layer (vessels, beacons, alerts, expected arrivals). */
+  private maritime?: MaritimeState;
 
   /** Published in the state by the autopilot after each decision cycle. */
   public setAutopilotStatus(status: AutopilotStatus): void {
     this.autopilotStatus = status;
+  }
+
+  /** FEAT-009: maritime layer published by the maritime service (publication only, no dynamics). */
+  public setMaritime(state: MaritimeState | undefined): void {
+    this.maritime = state;
   }
 
   public getState(): SimulationState {
@@ -341,6 +348,7 @@ export class PalmaTrafficEngine {
       ...(this.providerStatus.length > 0 ? { providers: structuredClone(this.providerStatus) } : {}),
       suggestedIncidents: structuredClone(this.suggestions.items),
       ...(this.weather ? { weather: { ...this.weather } } : {}),
+      ...(this.maritime ? { maritime: structuredClone(this.maritime) } : {}),
     };
   }
 

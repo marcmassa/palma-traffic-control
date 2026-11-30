@@ -13,6 +13,7 @@
 | `dgt` | `nap.dgt.es` | Servidor: incidencias | Ninguno | Datos abiertos NAP (DGT) | No | No |
 | `open-meteo` | `api.open-meteo.com` | Servidor: lluvia | Coordenadas de Palma | CC BY 4.0 · «Open-Meteo.com» | No | No |
 | `aemet` | `opendata.aemet.es` | Servidor: lluvia (opcional) | Estación | AEMET OpenData | No | No |
+| `aisstream` | `stream.aisstream.io`, `aisstream.io` | Servidor: tráfico marítimo AIS (FEAT-009; solo el servidor conecta) | Envía la clave y la caja de Mallorca; recibe MMSI, nombre, posición y rumbo de buques y balizas | aisstream.io Terms of Service · «Datos AIS: aisstream.io» | Sí | Sí (embarcaciones no comerciales, seudonimizadas al recibirlas) |
 | `web-push` | `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com` | Servidor: avisos push | URL de suscripción push | Condiciones del servicio push | Sí | Sí |
 | `maps-handoff` | `www.google.com`, `maps.apple.com` | Enlace que abre la persona | Origen y destino de la ruta | Relación directa con Google / Apple | Sí | No |
 | `vercel` | — | Alojamiento | IP y registros técnicos | DPA pendiente (Q3) | Sí | Sí |

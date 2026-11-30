@@ -8,6 +8,7 @@ import type {
   IntersectionNode,
   LatLng,
   MapScope,
+  MaritimeState,
 } from '../../../shared/types';
 import {
   clampK,
@@ -26,6 +27,8 @@ import {
   zoomAt as zoomViewAt,
 } from '../mapLayout';
 import { type RouteOverlayLine, RouteOverlaySvg } from './RouteOverlay';
+import { lodForK, maritimeLabelCandidates, maritimeLayer } from '../maritimeLayout';
+import { MaritimeSvgLayer } from './MaritimeSvgLayer';
 import { GOOGLE_RESTRICTED_COLOR, useSchematicPaths, vectorMapSegments } from '../compliance/vectorMapData';
 
 interface PalmaSimulationMapProps {
@@ -42,6 +45,8 @@ interface PalmaSimulationMapProps {
   predictedBottlenecks?: ReadonlyMap<string, number>;
   /** FEAT-004 R14: selected primary and alternative routes. */
   routeOverlay?: readonly RouteOverlayLine[];
+  /** FEAT-009 R5: vessels, AtoN beacons and port zones. */
+  maritime?: MaritimeState;
 }
 
 function loadColor(loadPct: number): string {
@@ -128,6 +133,7 @@ export function PalmaSimulationMap({
   showCorridors,
   predictedBottlenecks,
   routeOverlay = [],
+  maritime,
 }: PalmaSimulationMapProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [view, setView] = useState<View>(() => fitView(scope));
@@ -208,6 +214,9 @@ export function PalmaSimulationMap({
   }, [panels]);
 
   const showUrban = k >= K_URBAN;
+  // FEAT-009 R5: maritime layer with the same LOD thresholds as the road elements.
+  const maritimeLod = lodForK(k);
+  const seaLayer = useMemo(() => maritimeLayer(maritime, maritimeLod), [maritime, maritimeLod]);
 
   // FEAT-010 R12: schematic geometry only; Google-fed links drawn neutral, without load or times.
   const schematic = useSchematicPaths();
@@ -315,10 +324,12 @@ export function PalmaSimulationMap({
         candidates.push({ id: `seg:${seg.id}`, rect: { x: mid.x - 25, y: mid.y - 9, w: 50, h: 17 } });
       }
     }
-    const kept = placeLabels(markers, candidates);
+    // FEAT-009 R5: vessel and beacon markers reserve space; their labels come after the road ones.
+    const sea = maritimeLabelCandidates(seaLayer, toScreen);
+    const kept = placeLabels([...markers, ...sea.markers], [...candidates, ...sea.candidates]);
     const idsWith = (prefix: string) =>
       new Set([...kept].filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length)));
-    return { badges: idsWith('node:'), fullPanels: idsWith('panel:'), pills: idsWith('seg:') };
+    return { badges: idsWith('node:'), fullPanels: idsWith('panel:'), pills: idsWith('seg:'), sea: kept };
   })();
 
   const islandD = `${pathD(MALLORCA_OUTLINE)} Z`;
@@ -417,6 +428,8 @@ export function PalmaSimulationMap({
             </text>
           );
         })}
+
+        <MaritimeSvgLayer layer={seaLayer} toScreen={toScreen} keptLabels={layout.sea} />
 
         {/* Corridors: schematic geometry (Google-snapped geometry is shown only on the Google map, R12) */}
         {showCorridors &&

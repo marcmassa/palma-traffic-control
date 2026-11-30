@@ -7,8 +7,10 @@ import type {
   LatLng,
   LiveSpeed,
   MapScope,
+  MaritimeState,
 } from '../../../shared/types';
 import { clusterNodes, type NodeCluster } from '../mapClustering';
+import { googleMaritimeLabels, lodForZoom, maritimeLayer } from '../maritimeLayout';
 import type { RouteOverlayLine } from './RouteOverlay';
 
 /* Minimal typings for the subset of the Maps JavaScript API we use. */
@@ -19,6 +21,7 @@ interface GoogleMapsSymbol {
   fillOpacity: number;
   strokeColor: string;
   strokeWeight: number;
+  rotation?: number;
 }
 
 interface MarkerLabel {
@@ -65,14 +68,20 @@ interface GoogleMapsPolyline {
   addListener?: (event: string, handler: () => void) => MapsEventListener;
 }
 
+interface GoogleMapsPolygon {
+  setMap: (map: GoogleMapsMap | null) => void;
+  setOptions: (opts: Record<string, unknown>) => void;
+}
+
 interface GoogleMapsNamespace {
   maps: {
     Map: new (el: HTMLElement, opts: Record<string, unknown>) => GoogleMapsMap;
     TrafficLayer: new () => GoogleMapsTrafficLayer;
     Marker: new (opts: Record<string, unknown>) => GoogleMapsMarker;
     Polyline: new (opts: Record<string, unknown>) => GoogleMapsPolyline;
+    Polygon: new (opts: Record<string, unknown>) => GoogleMapsPolygon;
     LatLngBounds: new () => GoogleLatLngBounds;
-    SymbolPath: { CIRCLE: number };
+    SymbolPath: { CIRCLE: number; FORWARD_CLOSED_ARROW: number };
   };
 }
 
@@ -107,6 +116,8 @@ interface GoogleMapsViewProps {
   routeOverlay?: readonly RouteOverlayLine[];
   /** FEAT-005 R15: predicted bottlenecks, node id → onset minute. */
   predictedBottlenecks?: ReadonlyMap<string, number>;
+  /** FEAT-009 R5: vessels, AtoN beacons and port zones. */
+  maritime?: MaritimeState;
 }
 
 /**
@@ -256,6 +267,7 @@ export function GoogleMapsView({
   onFallbackToVectorMap,
   routeOverlay,
   predictedBottlenecks,
+  maritime,
 }: GoogleMapsViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GoogleMapsMap | null>(null);
@@ -265,6 +277,9 @@ export function GoogleMapsView({
   const panelMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   const forecastMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   const polylinesRef = useRef<Map<string, GoogleMapsPolyline>>(new Map());
+  /** FEAT-009 R5: port zones and vessel / beacon / port markers. */
+  const seaPolygonsRef = useRef<Map<string, GoogleMapsPolygon>>(new Map());
+  const seaMarkersRef = useRef<Map<string, GoogleMapsMarker>>(new Map());
   /** FEAT-008 R16: hover text per corridor (name, load and live-data attribution). */
   const hoverTextRef = useRef<Map<string, string>>(new Map());
   const livePolylinesRef = useRef<Map<string, GoogleMapsPolyline[]>>(new Map());
@@ -345,6 +360,10 @@ export function GoogleMapsView({
       for (const list of livePolylinesRef.current.values()) for (const p of list) p.setMap(null);
       livePolylinesRef.current.clear();
       pathSignatureRef.current.clear();
+      for (const p of seaPolygonsRef.current.values()) p.setMap(null);
+      seaPolygonsRef.current.clear();
+      for (const m of seaMarkersRef.current.values()) m.setMap(null);
+      seaMarkersRef.current.clear();
       trafficLayerRef.current?.setMap(null);
       mapRef.current = null;
       setMapReady(false);
@@ -626,6 +645,99 @@ export function GoogleMapsView({
       marker.setMap(spec.visible ? map : null);
     }
   }, [intersections, predictedBottlenecks, selectedId, zoom, mapReady]);
+
+  // FEAT-009 R5: maritime layer with the same zoom LOD and greedy label placement as the vector map.
+  useEffect(() => {
+    const map = mapRef.current;
+    const gmaps = window.google?.maps;
+    if (!map || !gmaps) return;
+    const layer = maritimeLayer(maritime, lodForZoom(zoom));
+    const labels = googleMaritimeLabels(layer, zoom);
+
+    const zoneIds = new Set(layer.zones.map((z) => z.id));
+    for (const [id, poly] of seaPolygonsRef.current) {
+      if (!zoneIds.has(id)) {
+        poly.setMap(null);
+        seaPolygonsRef.current.delete(id);
+      }
+    }
+    for (const z of layer.zones) {
+      const opts = {
+        paths: z.path,
+        strokeColor: z.color,
+        strokeOpacity: 0.7,
+        strokeWeight: 1.2,
+        fillColor: z.color,
+        fillOpacity: z.kind === 'berths' ? 0.14 : 0.07,
+        clickable: false,
+        zIndex: 5,
+      };
+      const poly = seaPolygonsRef.current.get(z.id);
+      if (poly) poly.setOptions(opts);
+      else {
+        const created = new gmaps.Polygon(opts);
+        created.setMap(map);
+        seaPolygonsRef.current.set(z.id, created);
+      }
+    }
+
+    const wanted = new Map<string, { position: LatLng; icon: GoogleMapsSymbol; title: string; label: MarkerLabel | null; z: number }>();
+    for (const p of layer.ports) {
+      wanted.set(`port:${p.id}`, {
+        position: p.position,
+        icon: { path: gmaps.SymbolPath.CIRCLE, scale: 7, fillColor: '#0b1322', fillOpacity: 1, strokeColor: p.alerts > 0 ? '#ef4444' : '#38bdf8', strokeWeight: 2 },
+        title: p.title,
+        label: { text: '⚓', color: '#e2e8f0', fontSize: '10px', fontWeight: '700' },
+        z: 300,
+      });
+    }
+    for (const a of layer.atons) {
+      wanted.set(`aton:${a.id}`, {
+        position: a.position,
+        icon: { path: gmaps.SymbolPath.CIRCLE, scale: 4, fillColor: a.color, fillOpacity: 1, strokeColor: '#05070b', strokeWeight: 1 },
+        title: a.title,
+        label: labels.has(`aton:${a.id}`) ? { text: a.label, color: '#cbd5e1', fontSize: '9px', fontWeight: '600' } : null,
+        z: 310,
+      });
+    }
+    for (const v of layer.vessels) {
+      wanted.set(`vessel:${v.id}`, {
+        position: v.position,
+        icon: {
+          path: gmaps.SymbolPath.FORWARD_CLOSED_ARROW,
+          scale: v.small ? 2.5 : 3.5,
+          rotation: v.rotationDeg,
+          fillColor: v.color,
+          fillOpacity: 0.95,
+          strokeColor: '#05070b',
+          strokeWeight: 1,
+        },
+        title: v.title,
+        label: labels.has(`vessel:${v.id}`) ? { text: v.label, color: '#e2e8f0', fontSize: '9px', fontWeight: '600' } : null,
+        z: 320,
+      });
+    }
+    for (const [id, marker] of seaMarkersRef.current) {
+      if (!wanted.has(id)) {
+        marker.setMap(null);
+        seaMarkersRef.current.delete(id);
+      }
+    }
+    for (const [id, w] of wanted) {
+      let marker = seaMarkersRef.current.get(id);
+      if (!marker) {
+        marker = new gmaps.Marker({ position: w.position, icon: w.icon, label: w.label, clickable: false });
+        seaMarkersRef.current.set(id, marker);
+        marker.setMap(map);
+      } else {
+        marker.setPosition(w.position);
+        marker.setIcon(w.icon);
+        marker.setLabel(w.label);
+      }
+      marker.setTitle(w.title);
+      marker.setZIndex(w.z);
+    }
+  }, [maritime, zoom, mapReady]);
 
   // PMV panels: urban ones only when the city is legible
   useEffect(() => {

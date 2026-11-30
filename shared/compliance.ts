@@ -8,7 +8,7 @@
 import type { CorridorSegment, LatLng } from './types.js';
 
 /** Data providers whose content can reach a page. */
-export type AttributedProviderId = 'google' | 'tomtom' | 'here' | 'dgt' | 'open-meteo' | 'aemet';
+export type AttributedProviderId = 'google' | 'tomtom' | 'here' | 'dgt' | 'open-meteo' | 'aemet' | 'aisstream';
 
 export interface ProviderAttribution {
   id: AttributedProviderId;
@@ -54,6 +54,13 @@ export const PROVIDER_ATTRIBUTIONS: Record<AttributedProviderId, ProviderAttribu
     attribution: 'Datos meteorológicos: © AEMET',
     licence: 'Condiciones de reutilización de AEMET OpenData',
     url: 'https://opendata.aemet.es',
+  },
+  // FEAT-009 R19: AIS vessel positions and beacons.
+  aisstream: {
+    id: 'aisstream',
+    attribution: 'Datos AIS: aisstream.io',
+    licence: 'aisstream.io Terms of Service',
+    url: 'https://aisstream.io',
   },
 };
 

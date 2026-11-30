@@ -24,6 +24,7 @@ import { ConsentBanner } from './consent/ConsentBanner';
 import { readConsent, saveConsent, type ConsentRecord } from './consent/store';
 import { PushNoticeDialog } from './PushNoticeDialog';
 import { Attributions, LegalLinks, SimulationDisclosure } from '../compliance/SimulationDisclosure';
+import { ArrivalsCard } from './ArrivalsCard';
 import { CITIZEN_KPI_DISCLOSURE } from '../../../shared/compliance';
 
 const ROADS_COLLAPSED = 6;
@@ -371,6 +372,8 @@ export function CitizenApp() {
           </details>
         )}
       </section>
+
+      <ArrivalsCard arrivals={state.arrivals} />
 
       <section className="cz-card" aria-labelledby="cz-notif-title">
         <h2 id="cz-notif-title">Avisos en tu móvil</h2>

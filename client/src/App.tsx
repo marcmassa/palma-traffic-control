@@ -24,6 +24,7 @@ import { GoogleKeyModal } from './components/GoogleKeyModal';
 import { GoogleMapsView } from './components/GoogleMapsView';
 import { IntersectionInspector, type InspectorTab } from './components/IntersectionInspector';
 import { PalmaSimulationMap } from './components/PalmaSimulationMap';
+import { MaritimePanel } from './components/MaritimePanel';
 import { ForecastTimeline, predictedBottleneckMap, type NewSurgeInput } from './components/ForecastTimeline';
 import { buildRouteOverlay, RouteOverlayLegend, type RouteSelection } from './components/RouteOverlay';
 import { RoutePanel } from './components/RoutePanel';
@@ -693,6 +694,7 @@ export function App() {
               onFallbackToVectorMap={() => setMapEngine('vector')}
               routeOverlay={routeOverlay}
               predictedBottlenecks={predictedBottleneckMap(state.forecast)}
+              maritime={state.maritime}
             />
           ) : (
             <PalmaSimulationMap
@@ -707,6 +709,7 @@ export function App() {
               showCorridors={showCorridors}
               predictedBottlenecks={predictedBottleneckMap(state.forecast)}
               routeOverlay={routeOverlay}
+              maritime={state.maritime}
             />
           )}
 
@@ -751,6 +754,8 @@ export function App() {
             )}
           </div>
         </div>
+
+        <MaritimePanel maritime={state.maritime} />
 
         <ForecastTimeline
           forecast={state.forecast}
